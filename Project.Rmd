@@ -26,7 +26,7 @@ X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% sele
 ```
 
 ```{r}
-X_small <- X[1:1000,]
+X_small <- X[1:400,]
 
 X_symmetric <- bind_rows(
   X_small,
@@ -69,6 +69,113 @@ D <- D[, all_locations, drop = FALSE]
 diag(D) <- 0
 
 X_symmetric
+```
+
+```{r}
+# Function to find shortest paths using DFS
+dfs_shortest_paths <- function(dist_matrix) {
+
+  # Keep original graph weights unchanged
+  adj <- dist_matrix
+
+  # Initialize result matrix
+  result <- adj
+
+  # Calculate degree of each node
+  degree <- rowSums(adj > 0)
+
+  # Order nodes by increasing degree
+  node_order <- order(degree)
+
+  # DFS function
+  dfs <- function(start, current, total_dist, path) {
+
+    # Find all connected neighbours
+    neighbours <- which(adj[current, ] > 0)
+
+    for (next_node in neighbours) {
+
+      # Don't revisit nodes in current path
+      if (next_node %in% path) next
+
+      # Calculate cumulative distance
+      new_dist <- total_dist + adj[current, next_node]
+
+      # Update only originally missing distances
+      if (adj[start, next_node] == -1 && 
+          (result[start, next_node] == -1 || new_dist < result[start, next_node])) {
+
+        result[start, next_node] <<- new_dist
+        result[next_node, start] <<- new_dist
+      }
+
+      # Continue DFS
+      dfs(
+        start,
+        next_node,
+        new_dist,
+        c(path, next_node)
+      )
+    }
+  }
+
+  # Run DFS from every node, in degree order
+  for (start in node_order) {
+
+    dfs(
+      start = start,
+      current = start,
+      total_dist = 0,
+      path = start
+    )
+  }
+
+  return(result)
+}
+```
+
+```{r}
+# Testing the traversal algorithm
+test_D <- matrix(c(
+    0,  4, -1, 10, -1, -1,
+    4,  0,  2, -1, -1, -1,
+   -1,  2,  0,  3,  8, -1,
+    10, -1,  3,  0,  1, -1,
+   -1, -1,  8,  1,  0, -1,
+   -1, -1, -1, -1, -1, 0
+  ),
+  nrow = 6,
+  byrow = TRUE)
+rownames(test_D) <- LETTERS[1:6]
+colnames(test_D) <- LETTERS[1:6]
+
+test_D
+
+result <- dfs_shortest_paths(test_D)
+
+result
+```
+
+```{r}
+D[is.na(D)] <- -1 # Temp
+D <- round(D)
+
+# Fix 1: Make sure reverse pairs match in TotalTime
+
+# Calculate the average of each pair and its reverse (ignoring missing (-1) values) to make the matrix symmetric
+a <- D
+b <- t(D)
+
+D <- ifelse(
+  a == -1 & b == -1, -1,
+  ifelse(a == -1, b,
+         ifelse(b == -1, a,
+                (a + b) / 2))
+)
+
+# Fix 2: Fill in NA values using traversal algorithm
+
+new_D <- dfs_shortest_paths(D)
 ```
 
 
