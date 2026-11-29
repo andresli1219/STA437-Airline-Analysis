@@ -10,6 +10,7 @@ knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 library(tidyr)
 library(dplyr)
+library(ggplot2)
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
@@ -29,8 +30,8 @@ X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% sele
 X_small <- X[1:400,]
 
 X_symmetric <- bind_rows(
-  X_small,
-  X_small %>% transmute(
+  X,
+  X %>% transmute(
     Origin = Dest,
     Dest = Origin,
     TotalTime = TotalTime
@@ -187,4 +188,16 @@ D[is.na(D)] <- 0
 D_squared <- D^2
 B <- -0.5 * (C %*% D_squared %*%C)
 approx_coords <- cmdscale(D, k = 2)
+
+#gets norm of the difference in coordinates
+row_norms = data.matrix(sqrt(rowSums((approx_coords - airports[, 2:3])^2)))
+
+#combines both the predicted and real coordinates
+combined <- cbind(approx_coords, airports[, 2:3], row_norms)
+
+#reformats true data to fit on a graph then graph
+new_airport <- airports[2:3] %>% rename(V1 = latitude_deg, V2 = longitude_deg)
+ggplot(as.data.frame(approx_coords), aes(x = V1, y = V2)) + 
+    geom_point() +
+    geom_point(data = new_airport, color = "red")
 ```
