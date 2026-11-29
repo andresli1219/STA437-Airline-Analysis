@@ -69,5 +69,15 @@ D <- D[, all_locations, drop = FALSE]
 diag(D) <- 0
 
 X_symmetric
-D
+```
+
+
+```{r}
+C <- diag(ncol(D)) - (1/ncol(D)*(matrix(1, nrow = ncol(D), ncol = ncol(D))))
+nrow(D)
+ncol(D)
+D[is.na(D)] <- 0
+D_squared <- D^2
+B <- -0.5 * (C %*% D_squared %*%C)
+approx_coords <- cmdscale(D, k = 2)
 ```
