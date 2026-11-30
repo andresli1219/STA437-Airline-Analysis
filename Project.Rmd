@@ -18,7 +18,7 @@ library(geosphere)
 library(sf)
 #install.packages("vegan", type = "binary")
 library(vegan)
-# install.packages("igraph", type = "binary")
+#install.packages("igraph", type = "binary")
 library(igraph)
 
 air_travel <- read.csv("air_travel.csv")
@@ -52,47 +52,39 @@ num_pairs_in_X / total_num_pairs
 
 
 top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code)
+
+top_50_list <- as.list(top_50_airports$iata_code)
+
+X <- X %>% filter(Origin %in% top_50_list)
 ```
 
 
 ```{r}
-X_symmetric <- bind_rows(
-    X_small,
-    X_small %>% transmute(
-    Origin = Dest,
-     Dest = Origin,
-     TotalTime = TotalTime
-   )
- )
-
- X_symmetric
-
- all_locations <- sort(unique(c(X_small$Origin, X_small$Dest)))
+ all_locations <- sort(unique(c(X$Origin, X$Dest)))
 
  # Convert from long format to wide format
- wide_X <- X_symmetric %>%
+ wide_X <- X %>%
    pivot_wider(
      names_from = Dest,
      values_from = TotalTime,
      values_fn = mean,
    )
-
+wide_X
  D <- as.matrix(wide_X[, -1])
  rownames(D) <- sort(wide_X$Origin)
 
- missing_cols <- setdiff(all_locations, colnames(D))
-
- D <- cbind(
-   D,
-   matrix(NA, nrow = nrow(D), ncol = length(missing_cols),
-          dimnames = list(NULL, missing_cols))
-)
-
+#  missing_cols <- setdiff(all_locations, colnames(D))
+# 
+#  D <- cbind(
+#    D,
+#    matrix(NA, nrow = nrow(D), ncol = length(missing_cols),
+#           dimnames = list(NULL, missing_cols))
+# )
+# 
 # Reorder columns to match rows
-D <- D[, all_locations, drop = FALSE]
+D <- D[, rownames(D), drop = FALSE]
 
 diag(D) <- 0
-X_symmetric
 ```
 
 
@@ -136,22 +128,22 @@ X_symmetric
 
 ```{r}
 # Testing the traversal algorithm
-test_D <- matrix(c(
-    0,  4, -1, 10, -1, -1,
-    4,  0,  2, -1, -1, -1,
-   -1,  2,  0,  3,  8, -1,
-    10, -1,  3,  0,  1, -1,
-   -1, -1,  8,  1,  0, -1,
-   -1, -1, -1, -1, -1, 0
-  ),
-  nrow = 6,
-  byrow = TRUE)
-rownames(test_D) <- LETTERS[1:6]
-colnames(test_D) <- LETTERS[1:6]
-
-dfs_shortest_paths(test_D)
-
-fill_missing_distances(test_D)
+# test_D <- matrix(c(
+#     0,  4, -1, 10, -1, -1,
+#     4,  0,  2, -1, -1, -1,
+#    -1,  2,  0,  3,  8, -1,
+#     10, -1,  3,  0,  1, -1,
+#    -1, -1,  8,  1,  0, -1,
+#    -1, -1, -1, -1, -1, 0
+#   ),
+#   nrow = 6,
+#   byrow = TRUE)
+# rownames(test_D) <- LETTERS[1:6]
+# colnames(test_D) <- LETTERS[1:6]
+# 
+# dfs_shortest_paths(test_D)
+# 
+# fill_missing_distances(test_D)
 ```
 
 
@@ -233,14 +225,14 @@ for (dist_matrix in dist_matrices){
   
   # Shape comparison (allows scaling)
   alignment_scaled <- procrustes(
-    actual_coords_small,
+    actual_coords,
     approx_coords,
     scale = TRUE
   )
   
   # Metric comparison (does not allow scaling)
   alignment_unscaled <- procrustes(
-    actual_coords_small,
+    actual_coords,
     approx_coords,
     scale = FALSE
   )
