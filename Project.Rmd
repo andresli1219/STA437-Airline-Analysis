@@ -11,6 +11,14 @@ library(tidyverse)
 library(tidyr)
 library(dplyr)
 library(ggplot2)
+
+#install.packages("geosphere")
+library(geosphere)
+#install.packages("sf", type = "binary")
+library(sf)
+#install.packages("vegan", type = "binary")
+library(vegan)
+
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
@@ -30,8 +38,8 @@ X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% sele
 X_small <- X[1:400,]
 
 X_symmetric <- bind_rows(
-  X,
-  X %>% transmute(
+  X_small,
+  X_small %>% transmute(
     Origin = Dest,
     Dest = Origin,
     TotalTime = TotalTime
@@ -74,7 +82,7 @@ X_symmetric
 
 ```{r}
 # Function to find shortest paths using DFS
-dfs_shortest_paths <- function(dist_matrix) {
+dfs_shortest_paths <- function(dist_matrix, assume_max = TRUE) {
 
   # Keep original graph weights unchanged
   adj <- dist_matrix
@@ -100,7 +108,12 @@ dfs_shortest_paths <- function(dist_matrix) {
       if (next_node %in% path) next
 
       # Calculate cumulative distance
-      new_dist <- total_dist + adj[current, next_node]
+      r_1 <- total_dist
+      r_2 <- adj[current, next_node]
+      max_dist <- r_1 + r_2
+      min_dist <- abs(r_1 - r_2)
+      
+      new_dist <- ifelse(assume_max == TRUE, max_dist, (max_dist + min_dist) / 2)
 
       # Update only originally missing distances
       if (adj[start, next_node] == -1 && 
@@ -176,28 +189,178 @@ D <- ifelse(
 
 # Fix 2: Fill in NA values using traversal algorithm
 
-new_D <- dfs_shortest_paths(D)
+D_adjust_max <- dfs_shortest_paths(D, TRUE)
+
+D_adjust_avg <- dfs_shortest_paths(D, FALSE)
+
+D[D == -1] <- 0
+
+```
+
+```{r}
+# This is for converting latitude and longitude coordinates into km (via projection)
+
+# Calculate geographic centre
+lat0 <- mean(airports$latitude_deg)
+lon0 <- mean(airports$longitude_deg)
+
+# Convert coordinates to spatial points
+actual_sf <- st_as_sf(
+  airports,
+  coords = c("longitude_deg", "latitude_deg"),
+  crs = 4326
+)
+
+# Create local azimuthal equidistant projection
+local_crs <- paste0(
+  "+proj=aeqd +lat_0=", lat0,
+  " +lon_0=", lon0,
+  " +datum=WGS84 +units=m +no_defs"
+)
+
+# Project coordinates
+actual_projected <- st_transform(actual_sf, crs = local_crs)
+
+# Extract X and Y coordinates (convert metres to km)
+actual_coords <- st_coordinates(actual_projected) / 1000
+
+rownames(actual_coords) <- airports$iata_code
+colnames(actual_coords) <- c("V1", "V2")
 ```
 
 
 ```{r}
-C <- diag(ncol(D)) - (1/ncol(D)*(matrix(1, nrow = ncol(D), ncol = ncol(D))))
-nrow(D)
-ncol(D)
-D[is.na(D)] <- 0
-D_squared <- D^2
-B <- -0.5 * (C %*% D_squared %*%C)
 approx_coords <- cmdscale(D, k = 2)
+approx_coords_DFS <- cmdscale(D_adjust_avg, k = 2)
 
 #gets norm of the difference in coordinates
-row_norms = data.matrix(sqrt(rowSums((approx_coords - airports[, 2:3])^2)))
+row_norms = data.matrix(sqrt(rowSums((aligned_approx_coords - actual_coords_small[, 1:2])^2)))
+row_norms_DFS = data.matrix(sqrt(rowSums((aligned_approx_coords_DFS - actual_coords_small[, 1:2])^2)))
 
-#combines both the predicted and real coordinates
-combined <- cbind(approx_coords, airports[, 2:3], row_norms)
+c("Total error:", sum(row_norms))
+c("Total error w/ DFS:", sum(row_norms_DFS))
 
-#reformats true data to fit on a graph then graph
-new_airport <- airports[2:3] %>% rename(V1 = latitude_deg, V2 = longitude_deg)
-ggplot(as.data.frame(approx_coords), aes(x = V1, y = V2)) + 
+# reformats true data to fit on a graph then graph
+ggplot(as.data.frame(aligned_approx_coords), aes(x = V1, y = V2, label = rownames(aligned_approx_coords))) +
     geom_point() +
-    geom_point(data = new_airport, color = "red")
+    geom_point(data = actual_coords_small, color = "red") +
+    geom_text()
+
+ggplot(as.data.frame(aligned_approx_coords_DFS), aes(x = V1, y = V2, label = rownames(approx_coords))) +
+    geom_point() +
+    geom_point(data = actual_coords_small, color = "red") +
+    geom_text()
+```
+
+
+```{r}
+# Using the different Distance matrices (based on how we choose to handle NA/-1 values), 
+# we run MDS to get our approximated coordinates for reconstructing the map
+
+# D: replace all NA w/ 0
+# D_adjust_max: use DFS algorithm to replace NA w/ maximum total dist in shortest path
+# D_adjust_avg: use DFS algorithm to replace NA w/ average total dist in shortest path
+
+# Because MDS is not unique under scaling, reflecting, and rotating, we want to transform our points to match a similar scale and orientation as the real coordinates. This allows us to directly compare our MDS result with actual points based on shape.
+
+dist_matrices <- list(D, D_adjust_max, D_adjust_avg)
+
+for (dist_matrix in dist_matrices){
+  
+  approx_coords <- cmdscale(dist_matrix, k = 2)
+  
+  # Tmp: limit airports to same num of rows
+  actual_coords_small <- actual_coords[rownames(approx_coords),]
+  
+  # Align MDS coordinates with actual coordinates
+  
+  # Shape comparison (allows scaling)
+  alignment_scaled <- procrustes(
+    actual_coords_small,
+    approx_coords,
+    scale = TRUE
+  )
+  
+  # Metric comparison (does not allow scaling)
+  alignment_unscaled <- procrustes(
+    actual_coords_small,
+    approx_coords,
+    scale = FALSE
+  )
+  
+  alignment <- alignment_scaled
+  
+  # Plot actual vs reconstructed coordinates
+  plot(
+    alignment$X,
+    type = "n",
+    xlab = "X (km)",
+    ylab = "Y (km)",
+    main = "Actual vs MDS Coordinates",
+    asp = 1
+  )
+  
+  # Actual coordinates
+  points(
+    alignment$X,
+    col = "blue",
+    pch = 16
+  )
+  
+  # MDS reconstructed coordinates
+  points(
+    alignment$Yrot,
+    col = "red",
+    pch = 17
+  )
+  
+  # Add location labels
+  text(
+    alignment$X,
+    labels = rownames(actual_coords_small),
+    pos = 3,
+    cex = 0.7
+  )
+  
+  text(
+    alignment$Yrot,
+    labels = rownames(actual_coords_small),
+    pos = 3,
+    cex = 0.7
+  )
+  
+  legend(
+    "topright",
+    legend = c("Actual", "MDS"),
+    col = c("blue", "red"),
+    pch = c(16, 17)
+  )
+  
+  # Calculate coordinate errors after alignment
+  errors <- sqrt(rowSums((alignment$X - alignment$Yrot)^2))
+  
+  print(c("Mean" = mean(errors), "Max" = max(errors)))
+}
+```
+
+
+```{r}
+# Calculate coordinate errors after alignment
+errors <- sqrt(
+  rowSums((alignment$X - alignment$Yrot)^2)
+)
+
+# Average error in km
+mean(errors)
+
+# Root mean squared error
+sqrt(mean(errors^2))
+
+max(errors)
+
+# Top 5 Airports that differ the least
+sort(errors)[1:5]
+
+# Top 5 Airports that differ the most
+sort(errors, decreasing = TRUE)[1:5]
 ```
