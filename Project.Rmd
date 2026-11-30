@@ -18,10 +18,13 @@ library(geosphere)
 library(sf)
 #install.packages("vegan", type = "binary")
 library(vegan)
+# install.packages("igraph", type = "binary")
+library(igraph)
 
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
+
 
 ```{r}
 fixed_air_travel <- air_travel
@@ -31,122 +34,105 @@ fixed_air_travel_delay[is.na(fixed_air_travel_delay)] <- 0
 fixed_air_travel$ArrDelay <- fixed_air_travel_delay
 
 X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% select(Origin, Dest, TotalTime)
-
 ```
 
 ```{r}
-X_small <- X[1:400,]
 
+all_locations <- sort(unique(c(X$Origin, X$Dest)))
+
+all_pairs <- as.data.frame(t(combn(all_locations, 2))) %>% rename(Origin = V1, Dest = V2)
+
+pairs_in_X <- X %>% distinct(Origin, Dest)
+
+num_pairs_in_X <- nrow(pairs_in_X)
+
+total_num_pairs <- nrow(all_pairs) * 2
+
+num_pairs_in_X / total_num_pairs
+
+
+top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code)
+```
+
+
+```{r}
 X_symmetric <- bind_rows(
-  X_small,
-  X_small %>% transmute(
+    X_small,
+    X_small %>% transmute(
     Origin = Dest,
-    Dest = Origin,
-    TotalTime = TotalTime
-  )
-)
+     Dest = Origin,
+     TotalTime = TotalTime
+   )
+ )
 
-X_symmetric
+ X_symmetric
 
-all_locations <- sort(unique(c(X_symmetric$Origin, X_symmetric$Dest)))
-length(all_locations)
-length(unique(X_symmetric$Origin))
-length(unique(X_symmetric$Dest))
+ all_locations <- sort(unique(c(X_small$Origin, X_small$Dest)))
 
-# Convert from long format to wide format
-wide_X <- X_symmetric %>%
-  pivot_wider(
-    names_from = Dest,
-    values_from = TotalTime,
-    values_fn = mean,
-  )
+ # Convert from long format to wide format
+ wide_X <- X_symmetric %>%
+   pivot_wider(
+     names_from = Dest,
+     values_from = TotalTime,
+     values_fn = mean,
+   )
 
-D <- as.matrix(wide_X[, -1])
-rownames(D) <- sort(wide_X$Origin)
+ D <- as.matrix(wide_X[, -1])
+ rownames(D) <- sort(wide_X$Origin)
 
-missing_cols <- setdiff(all_locations, colnames(D))
+ missing_cols <- setdiff(all_locations, colnames(D))
 
-D <- cbind(
-  D,
-  matrix(NA, nrow = nrow(D), ncol = length(missing_cols),
-         dimnames = list(NULL, missing_cols))
+ D <- cbind(
+   D,
+   matrix(NA, nrow = nrow(D), ncol = length(missing_cols),
+          dimnames = list(NULL, missing_cols))
 )
 
 # Reorder columns to match rows
 D <- D[, all_locations, drop = FALSE]
 
 diag(D) <- 0
-
 X_symmetric
 ```
 
+
 ```{r}
-# Function to find shortest paths using DFS
-dfs_shortest_paths <- function(dist_matrix, assume_max = TRUE) {
-
-  # Keep original graph weights unchanged
-  adj <- dist_matrix
-
-  # Initialize result matrix
-  result <- adj
-
-  # Calculate degree of each node
-  degree <- rowSums(adj > 0)
-
-  # Order nodes by increasing degree
-  node_order <- order(degree)
-
-  # DFS function
-  dfs <- function(start, current, total_dist, path) {
-
-    # Find all connected neighbours
-    neighbours <- which(adj[current, ] > 0)
-
-    for (next_node in neighbours) {
-
-      # Don't revisit nodes in current path
-      if (next_node %in% path) next
-
-      # Calculate cumulative distance
-      r_1 <- total_dist
-      r_2 <- adj[current, next_node]
-      max_dist <- r_1 + r_2
-      min_dist <- abs(r_1 - r_2)
-      
-      new_dist <- ifelse(assume_max == TRUE, max_dist, (max_dist + min_dist) / 2)
-
-      # Update only originally missing distances
-      if (adj[start, next_node] == -1 && 
-          (result[start, next_node] == -1 || new_dist < result[start, next_node])) {
-
-        result[start, next_node] <<- new_dist
-        result[next_node, start] <<- new_dist
-      }
-
-      # Continue DFS
-      dfs(
-        start,
-        next_node,
-        new_dist,
-        c(path, next_node)
-      )
-    }
-  }
-
-  # Run DFS from every node, in degree order
-  for (start in node_order) {
-
-    dfs(
-      start = start,
-      current = start,
-      total_dist = 0,
-      path = start
-    )
-  }
-
-  return(result)
-}
+# fill_missing_distances <- function(dist_matrix) {
+# 
+#   original <- dist_matrix
+#   original[is.na(original)] <- -1
+# 
+#   # Build graph from existing distances
+#   adjacency <- original
+#   adjacency[adjacency == -1] <- 0
+#   diag(adjacency) <- 0
+# 
+#   g <- igraph::graph_from_adjacency_matrix(
+#     adjacency,
+#     mode = "undirected",
+#     weighted = TRUE,
+#     diag = FALSE
+#   )
+# 
+#   # Calculate all-pairs shortest paths
+#   shortest <- igraph::distances(
+#     g,
+#     weights = igraph::E(g)$weight,
+#     algorithm = "dijkstra"
+#   )
+# 
+#   # Preserve all originally existing distances
+#   result <- original
+# 
+#   missing <- original == -1 & is.finite(shortest)
+#   result[missing] <- shortest[missing]
+# 
+#   diag(result) <- 0
+# 
+#   return(result)
+# }
 ```
+
 
 ```{r}
 # Testing the traversal algorithm
@@ -163,12 +149,11 @@ test_D <- matrix(c(
 rownames(test_D) <- LETTERS[1:6]
 colnames(test_D) <- LETTERS[1:6]
 
-test_D
+dfs_shortest_paths(test_D)
 
-result <- dfs_shortest_paths(test_D)
-
-result
+fill_missing_distances(test_D)
 ```
+
 
 ```{r}
 D[is.na(D)] <- -1 # Temp
@@ -189,13 +174,14 @@ D <- ifelse(
 
 # Fix 2: Fill in NA values using traversal algorithm
 
-D_adjust_max <- dfs_shortest_paths(D, TRUE)
+# D_adjust_max <- fill_missing_distances(D)
 
-D_adjust_avg <- dfs_shortest_paths(D, FALSE)
+# D_adjust_avg <- dfs_shortest_paths(D, FALSE)
 
 D[D == -1] <- 0
 
 ```
+
 
 ```{r}
 # This is for converting latitude and longitude coordinates into km (via projection)
@@ -230,47 +216,18 @@ colnames(actual_coords) <- c("V1", "V2")
 
 
 ```{r}
-approx_coords <- cmdscale(D, k = 2)
-approx_coords_DFS <- cmdscale(D_adjust_avg, k = 2)
-
-#gets norm of the difference in coordinates
-row_norms = data.matrix(sqrt(rowSums((aligned_approx_coords - actual_coords_small[, 1:2])^2)))
-row_norms_DFS = data.matrix(sqrt(rowSums((aligned_approx_coords_DFS - actual_coords_small[, 1:2])^2)))
-
-c("Total error:", sum(row_norms))
-c("Total error w/ DFS:", sum(row_norms_DFS))
-
-# reformats true data to fit on a graph then graph
-ggplot(as.data.frame(aligned_approx_coords), aes(x = V1, y = V2, label = rownames(aligned_approx_coords))) +
-    geom_point() +
-    geom_point(data = actual_coords_small, color = "red") +
-    geom_text()
-
-ggplot(as.data.frame(aligned_approx_coords_DFS), aes(x = V1, y = V2, label = rownames(approx_coords))) +
-    geom_point() +
-    geom_point(data = actual_coords_small, color = "red") +
-    geom_text()
-```
-
-
-```{r}
 # Using the different Distance matrices (based on how we choose to handle NA/-1 values), 
 # we run MDS to get our approximated coordinates for reconstructing the map
 
-# D: replace all NA w/ 0
-# D_adjust_max: use DFS algorithm to replace NA w/ maximum total dist in shortest path
-# D_adjust_avg: use DFS algorithm to replace NA w/ average total dist in shortest path
-
 # Because MDS is not unique under scaling, reflecting, and rotating, we want to transform our points to match a similar scale and orientation as the real coordinates. This allows us to directly compare our MDS result with actual points based on shape.
 
-dist_matrices <- list(D, D_adjust_max, D_adjust_avg)
+dist_matrices <- list(D)
 
 for (dist_matrix in dist_matrices){
   
   approx_coords <- cmdscale(dist_matrix, k = 2)
   
-  # Tmp: limit airports to same num of rows
-  actual_coords_small <- actual_coords[rownames(approx_coords),]
+  actual_coords <- actual_coords[rownames(approx_coords),]
   
   # Align MDS coordinates with actual coordinates
   
@@ -315,19 +272,19 @@ for (dist_matrix in dist_matrices){
   )
   
   # Add location labels
-  text(
-    alignment$X,
-    labels = rownames(actual_coords_small),
-    pos = 3,
-    cex = 0.7
-  )
-  
-  text(
-    alignment$Yrot,
-    labels = rownames(actual_coords_small),
-    pos = 3,
-    cex = 0.7
-  )
+  # text(
+  #   alignment$X,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
+  # 
+  # text(
+  #   alignment$Yrot,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
   
   legend(
     "topright",
