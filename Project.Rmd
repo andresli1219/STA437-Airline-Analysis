@@ -25,6 +25,8 @@ air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
 
+[Data Description:]{.underline}
+The data primarily used involves the content within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for our research question. In order to make use of the dataset, it is required to handle the NA values in the ArrDelay columns as any operations with the NA values will be invalid. Since it has been viewed that there are around 10,000 NA values in the ArrDelay columns, too much information will be lost if these data points are removed. Therefore, since all of the NA columns are due to cancelled flights, it has been deemed that the best course of action is to replace the NA values with 0 to treat these cancelled flights as flights that went perfectly without any delays.
 
 ```{r}
 fixed_air_travel <- air_travel
@@ -34,6 +36,14 @@ fixed_air_travel_delay[is.na(fixed_air_travel_delay)] <- 0
 fixed_air_travel$ArrDelay <- fixed_air_travel_delay
 
 X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% select(Origin, Dest, TotalTime)
+
+total_flight <- fixed_air_travel$CRSElapsedTime + fixed_air_travel$ArrDelay
+summary(total_flight)
+hist(total_flight)
+ggplot(fixed_air_travel, aes(y = total_flight)) +
+  geom_boxplot(fill = "skyblue") +
+  labs(title = "My Boxplot", y = "Values") +
+  theme_minimal()
 ```
 
 ```{r}
@@ -57,7 +67,6 @@ top_50_list <- as.list(top_50_airports$iata_code)
 
 X <- X %>% filter(Origin %in% top_50_list)
 ```
-
 
 ```{r}
  all_locations <- sort(unique(c(X$Origin, X$Dest)))
@@ -86,7 +95,6 @@ D <- D[, rownames(D), drop = FALSE]
 
 diag(D) <- 0
 ```
-
 
 ```{r}
 # fill_missing_distances <- function(dist_matrix) {
@@ -125,7 +133,6 @@ diag(D) <- 0
 # }
 ```
 
-
 ```{r}
 # Testing the traversal algorithm
 # test_D <- matrix(c(
@@ -145,7 +152,6 @@ diag(D) <- 0
 # 
 # fill_missing_distances(test_D)
 ```
-
 
 ```{r}
 D[is.na(D)] <- -1 # Temp
@@ -173,7 +179,6 @@ D <- ifelse(
 D[D == -1] <- 0
 
 ```
-
 
 ```{r}
 # This is for converting latitude and longitude coordinates into km (via projection)
@@ -205,7 +210,6 @@ actual_coords <- st_coordinates(actual_projected) / 1000
 rownames(actual_coords) <- airports$iata_code
 colnames(actual_coords) <- c("V1", "V2")
 ```
-
 
 ```{r}
 # Using the different Distance matrices (based on how we choose to handle NA/-1 values), 
@@ -291,7 +295,6 @@ for (dist_matrix in dist_matrices){
   print(c("Mean" = mean(errors), "Max" = max(errors)))
 }
 ```
-
 
 ```{r}
 # Calculate coordinate errors after alignment
