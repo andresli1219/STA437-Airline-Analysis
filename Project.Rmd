@@ -351,10 +351,31 @@ sort(errors)[1:5]
 sort(errors, decreasing = TRUE)[1:5]
 ```
 
+```{r}
+airport_pairs <- data.frame(original = as.numeric(D_real / sd(D_real)),
+                          fitted = as.numeric(D / sd(D)))
+p_distance <- ggplot(airport_pairs, aes(original, fitted)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "#315f42") +
+  geom_point(colour = "#16847f", size = 2, alpha = 0.7) +
+  coord_equal() +
+  labs(title = "Original and fitted distances",
+    x = "Original distance (km)", y = "Distance in the 2D configuration (mins)")
+p_distance
+
+```
+
+
+
 
 ```{r}
+
+#CCA begins
+colnames(approx_coords) <- c("X", "Y")
+colnames(actual_coords) <- c("X", "Y")
 air_travel_centered <- scale(approx_coords, center = TRUE, scale = FALSE)
 airports_centered <- scale(actual_coords, center = TRUE, scale = FALSE)
+
+
 n <- nrow(air_travel_centered)
 p <- nrow(airports_centered)
 p <- ncol(air_travel_centered)
@@ -378,14 +399,118 @@ ggplot(within_df, aes(variable_column, variable_row, fill = correlation)) +
   theme(axis.text.x = element_text(angle = 35, hjust = 1))
 
 
-airport_pairs <- data.frame(original = as.numeric(D_real / sd(D_real)),
-                          fitted = as.numeric(D / sd(D)))
-p_distance <- ggplot(airport_pairs, aes(original, fitted)) +
-  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "#315f42") +
-  geom_point(colour = "#16847f", size = 2, alpha = 0.7) +
-  coord_equal() +
-  labs(title = "Original and fitted distances",
-    x = "Original distance (km)", y = "Distance in the 2D configuration (mins)")
-p_distance
+cross_df <- as.data.frame(as.table(cor(air_travel_centered, airports_centered)))
+names(cross_df) <- c("approximated", "actual", "correlation")
+ggplot(cross_df, aes(approximated, actual, fill = correlation)) +
+  geom_tile(colour = "white") +
+  geom_text(aes(label = sprintf("%.2f", correlation)), size = 3.5) +
+  scale_fill_gradient2(low = "#5978bd", mid = "white", high = "#cd5353",
+                       midpoint = 0, limits = c(-1, 1)) +
+  labs(title = "Pairwise correlations between the two blocks",
+       x = "Actual", y = "Approximated", fill = "Correlation") +
+  theme(axis.text.x = element_text(angle = 35, hjust = 1))
 
+Sx <- cov(air_travel_centered)
+Sy <- cov(airports_centered)
+Sxy <- cov(air_travel_centered, airports_centered)
+
+approx_coords_decomp <- eigen(Sx, symmetric = TRUE)
+white_approx <- approx_coords_decomp$vectors %*% diag(1/sqrt(approx_coords_decomp$values)) %*% t(approx_coords_decomp$vectors)
+
+actual_coords_decomp <- eigen(Sy, symmetric = TRUE)
+white_actual <- actual_coords_decomp$vectors %*% diag(1/sqrt(actual_coords_decomp$values)) %*% t(actual_coords_decomp$vectors)
+
+Sxy_tilde <- white_approx %*% Sxy %*% white_actual
+SVD <- svd(Sxy_tilde)
+Utilde <- SVD$u[, 1:r]
+Vtilde <- SVD$v[, 1:r]
+rho <- SVD$d
+U <- white_approx %*% Utilde
+V <- white_actual %*% Vtilde
+rownames(U) <- colnames(air_travel_centered)
+rownames(V) <- colnames(airports_centered)
+colnames(U) <- colnames(V) <- paste0("CCA", 1:r)
+
+A <- air_travel_centered %*% U
+B <- airports_centered %*% V
+
+round(cov(A), 3)
+round(cov(B), 3)
+round(cor(A,B), 3)
+```
+
+```{r}
+ggplot(data.frame(pair = 1:r, correlation = rho),
+       aes(pair, correlation)) +
+  geom_col(fill = "#137d78", width = 0.65) +
+  geom_text(aes(label = sprintf("%.2f", correlation)), vjust = -0.4) +
+  scale_x_continuous(breaks = 1:r) +
+  scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+  labs(title = "Canonical correlations on the airport positions",
+       x = "Canonical pair", y = "Sample correlation")
+
+head(A[, 1:2])
+head(B[, 1:2])
+
+score_df <- do.call(rbind, lapply(1:2, function(j) data.frame(
+  approx_score = A[, j], actual_score = B[, j],
+  pair = paste0("Pair ", j, ": r = ", sprintf("%.3f", rho[j])))))
+ggplot(score_df, aes(approx_score, actual_score)) +
+  geom_hline(yintercept = 0, colour = "grey85") +
+  geom_vline(xintercept = 0, colour = "grey85") +
+  geom_point(size = 2.7, alpha = 0.9) +
+  facet_wrap(~pair) +
+  coord_equal() +
+  labs(title = "Matched Approximated and Actual scores",
+       x = "Approx canonical score (unit sample SD)",
+       y = "Actual canonical score (unit sample SD)")
+
+weight_df <- rbind(
+  data.frame(variable = rep(rownames(U), 2),
+    weight = c(U[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = p),
+    block = "Approx weights"),
+  data.frame(variable = rep(rownames(V), 2),
+    weight = c(V[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = q),
+    block = "Actual weights"))
+ggplot(weight_df, aes(weight, variable, fill = pair)) +
+  geom_col(width = 0.65, show.legend = FALSE) +
+  geom_vline(xintercept = 0, colour = "grey45") +
+  facet_wrap(vars(block, pair), scales = "free", ncol = 2) +
+  scale_fill_manual(values = c(CCA1 = "#137d78", CCA2 = "#7357a5")) +
+  labs(title = "Weights defining the first two canonical score pairs",
+       x = "Canonical weight", y = NULL)
+
+
+
+```
+
+```{r}
+fit <- stats::cancor(air_travel_centered, airports_centered, xcenter = FALSE, ycenter = FALSE)
+knitr::kable(data.frame(pair = 1:r, SVD = rho, cancor = fit$cor),
+             digits = 4)
+
+Ur <- fit$xcoef * sqrt(n - 1)
+Vr <- fit$ycoef * sqrt(n - 1)
+
+svd_weights <- weight_df
+svd_weights$method <- "SVD"
+
+r_weights <- rbind(
+  data.frame(variable = rep(rownames(Ur), 2),
+    weight = c(Ur[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = p),
+    block = "Approx weights"),
+  data.frame(variable = rep(rownames(Vr), 2),
+    weight = c(Vr[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = q),
+    block = "Actual weights"))
+r_weights$method <- "cancor()"
+comparison_df <- rbind(svd_weights, r_weights)
+
+ggplot(comparison_df, aes(weight, variable, fill = method)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_vline(xintercept = 0, colour = "grey45") +
+  facet_wrap(vars(block, pair), scales = "free", ncol = 2) +
+  scale_fill_manual(values = c(SVD = "#137d78", `cancor()` = "#cc5353")) +
+  labs(title = "First two canonical directions: SVD and cancor()",
+       x = "Canonical weight", y = NULL, fill = "Method")
+#CCA ends
 ```
