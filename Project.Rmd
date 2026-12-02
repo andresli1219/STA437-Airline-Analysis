@@ -377,7 +377,6 @@ airports_centered <- scale(actual_coords, center = TRUE, scale = FALSE)
 
 
 n <- nrow(air_travel_centered)
-p <- nrow(airports_centered)
 p <- ncol(air_travel_centered)
 q <- ncol(airports_centered)
 r <- min(p,q)
