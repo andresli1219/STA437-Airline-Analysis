@@ -5,6 +5,8 @@ date: "2026-11-23"
 output: html_document
 ---
 
+Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
+
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
@@ -18,8 +20,6 @@ library(geosphere)
 library(sf)
 #install.packages("vegan", type = "binary")
 library(vegan)
-#install.packages("igraph", type = "binary")
-library(igraph)
 
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
@@ -31,11 +31,11 @@ The data primarily used involves the content within the "air_travel.csv" file. F
 ```{r}
 fixed_air_travel <- air_travel
 fixed_air_travel_delay <- air_travel$ArrDelay
-# Assume cancelled flight has 0 delay
+# Assume cancelled flight has 0 delay (BAD idea: change later)
 fixed_air_travel_delay[is.na(fixed_air_travel_delay)] <- 0 
 fixed_air_travel$ArrDelay <- fixed_air_travel_delay
 
-X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% select(Origin, Dest, TotalTime)
+X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% select(Origin, Dest, TotalTime) # Flight-Time Info
 
 total_flight <- fixed_air_travel$CRSElapsedTime + fixed_air_travel$ArrDelay
 summary(total_flight)
@@ -61,18 +61,21 @@ total_num_pairs <- nrow(all_pairs) * 2
 num_pairs_in_X / total_num_pairs
 
 
-top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code)
+top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code, latitude_deg, longitude_deg)
 
 top_50_list <- as.list(top_50_airports$iata_code)
 
-X <- X %>% filter(Origin %in% top_50_list)
+X <- X %>% filter((Origin %in% top_50_list))
+
+sum(X$Origin %in% top_50_list) / nrow(X)
+
+X 
+
 ```
 
 ```{r}
- all_locations <- sort(unique(c(X$Origin, X$Dest)))
-
- # Convert from long format to wide format
- wide_X <- X %>%
+# Create dissimilarity matrix
+wide_X <- X %>%
    pivot_wider(
      names_from = Dest,
      values_from = TotalTime,
@@ -154,8 +157,6 @@ diag(D) <- 0
 ```
 
 ```{r}
-D[is.na(D)] <- -1 # Temp
-D <- round(D)
 
 # Fix 1: Make sure reverse pairs match in TotalTime
 
@@ -170,13 +171,42 @@ D <- ifelse(
                 (a + b) / 2))
 )
 
-# Fix 2: Fill in NA values using traversal algorithm
+# Fix 2: Fill in NA values (NOT complete yet)
 
-# D_adjust_max <- fill_missing_distances(D)
+D_temp <- D
+D_temp[is.na(D_temp)] <- 0
 
-# D_adjust_avg <- dfs_shortest_paths(D, FALSE)
+NA_col_idxs <- which(is.na(D), arr.ind = TRUE)[, 2]
 
-D[D == -1] <- 0
+D[is.na(D)] <- colMeans(D_temp)[NA_col_idxs]
+
+```
+
+```{r}
+
+n <- nrow(D)
+one <- rep(1, n)
+C <- diag(n) - outer(one, one) / n
+D_squared <- D^2
+B <- -0.5 * C %*% D_squared %*% C
+
+airports_eigen <- eigen(B, symmetric = TRUE)
+lambda <- airports_eigen$values
+
+lambda
+
+eigen_df <- data.frame(index = seq_along(lambda), value = lambda / 10^6,
+                       positive = lambda >= 0)
+p_eigen <- ggplot(eigen_df, aes(index, value, fill = positive)) +
+  geom_col(width = 0.72, show.legend = FALSE) +
+  scale_fill_manual(values = c(`TRUE` = "#16847f", `FALSE` = "#d95f5f")) +
+  geom_hline(yintercept = 0, colour = "#343434") +
+  scale_x_continuous(breaks = c(1:5, 10, 15, 21)) +
+  labs(title = "Eigenvalue spectrum of B",
+    x = "Eigenvalue index", y = expression(lambda[j] / 10^6))
+p_eigen
+
+# NOTE: Gram matrix has lots of negative lambda values that aren't close enough to zero and thus D can NOT be (approximately) representing Euclidean distance
 
 ```
 
@@ -205,7 +235,9 @@ local_crs <- paste0(
 actual_projected <- st_transform(actual_sf, crs = local_crs)
 
 # Extract X and Y coordinates (convert metres to km)
-actual_coords <- st_coordinates(actual_projected) / 1000
+# actual_coords <- st_coordinates(actual_projected) / 1000
+
+actual_coords <- airports[, ]
 
 rownames(actual_coords) <- airports$iata_code
 colnames(actual_coords) <- c("V1", "V2")
@@ -221,9 +253,11 @@ dist_matrices <- list(D)
 
 for (dist_matrix in dist_matrices){
   
-  approx_coords <- cmdscale(dist_matrix, k = 2)
-  
-  actual_coords <- actual_coords[rownames(approx_coords),]
+approx_coords <- cmdscale(D, k = 2, .eigen = TRUE)
+
+actual_coords <- actual_coords[rownames(approx_coords),]
+
+D_real <- as.matrix(dist(actual_coords))
   
   # Align MDS coordinates with actual coordinates
   
@@ -342,4 +376,16 @@ ggplot(within_df, aes(variable_column, variable_row, fill = correlation)) +
   labs(title = "Correlations within each block",
        x = NULL, y = NULL, fill = "Correlation") +
   theme(axis.text.x = element_text(angle = 35, hjust = 1))
+
+
+airport_pairs <- data.frame(original = as.numeric(D_real / sd(D_real)),
+                          fitted = as.numeric(D / sd(D)))
+p_distance <- ggplot(airport_pairs, aes(original, fitted)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "#315f42") +
+  geom_point(colour = "#16847f", size = 2, alpha = 0.7) +
+  coord_equal() +
+  labs(title = "Original and fitted distances",
+    x = "Original distance (km)", y = "Distance in the 2D configuration (mins)")
+p_distance
+
 ```
