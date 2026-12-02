@@ -2,8 +2,7 @@
 title: "Project"
 author: "Andres Li, Akram Klai"
 date: "2026-11-23"
-output:
-  pdf_document: default
+output: html_document
 ---
 
 ```{r setup, include=FALSE}
@@ -13,10 +12,14 @@ library(tidyr)
 library(dplyr)
 library(ggplot2)
 
+#install.packages("geosphere")
+library(geosphere)
 #install.packages("sf", type = "binary")
 library(sf)
 #install.packages("vegan", type = "binary")
 library(vegan)
+#install.packages("igraph", type = "binary")
+library(igraph)
 
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
@@ -43,10 +46,20 @@ ggplot(fixed_air_travel, aes(y = total_flight)) +
   theme_minimal()
 ```
 
-
 ```{r}
 
 all_locations <- sort(unique(c(X$Origin, X$Dest)))
+
+all_pairs <- as.data.frame(t(combn(all_locations, 2))) %>% rename(Origin = V1, Dest = V2)
+
+pairs_in_X <- X %>% distinct(Origin, Dest)
+
+num_pairs_in_X <- nrow(pairs_in_X)
+
+total_num_pairs <- nrow(all_pairs) * 2
+
+num_pairs_in_X / total_num_pairs
+
 
 top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code)
 
@@ -55,8 +68,9 @@ top_50_list <- as.list(top_50_airports$iata_code)
 X <- X %>% filter(Origin %in% top_50_list)
 ```
 
-
 ```{r}
+ all_locations <- sort(unique(c(X$Origin, X$Dest)))
+
  # Convert from long format to wide format
  wide_X <- X %>%
    pivot_wider(
@@ -64,19 +78,84 @@ X <- X %>% filter(Origin %in% top_50_list)
      values_from = TotalTime,
      values_fn = mean,
    )
+wide_X
+ D <- as.matrix(wide_X[, -1])
+ rownames(D) <- sort(wide_X$Origin)
 
-D <- as.matrix(wide_X[, -1])
-rownames(D) <- sort(wide_X$Origin)
- 
+#  missing_cols <- setdiff(all_locations, colnames(D))
+# 
+#  D <- cbind(
+#    D,
+#    matrix(NA, nrow = nrow(D), ncol = length(missing_cols),
+#           dimnames = list(NULL, missing_cols))
+# )
+# 
 # Reorder columns to match rows
 D <- D[, rownames(D), drop = FALSE]
 
 diag(D) <- 0
 ```
 
+```{r}
+# fill_missing_distances <- function(dist_matrix) {
+# 
+#   original <- dist_matrix
+#   original[is.na(original)] <- -1
+# 
+#   # Build graph from existing distances
+#   adjacency <- original
+#   adjacency[adjacency == -1] <- 0
+#   diag(adjacency) <- 0
+# 
+#   g <- igraph::graph_from_adjacency_matrix(
+#     adjacency,
+#     mode = "undirected",
+#     weighted = TRUE,
+#     diag = FALSE
+#   )
+# 
+#   # Calculate all-pairs shortest paths
+#   shortest <- igraph::distances(
+#     g,
+#     weights = igraph::E(g)$weight,
+#     algorithm = "dijkstra"
+#   )
+# 
+#   # Preserve all originally existing distances
+#   result <- original
+# 
+#   missing <- original == -1 & is.finite(shortest)
+#   result[missing] <- shortest[missing]
+# 
+#   diag(result) <- 0
+# 
+#   return(result)
+# }
+```
+
+```{r}
+# Testing the traversal algorithm
+# test_D <- matrix(c(
+#     0,  4, -1, 10, -1, -1,
+#     4,  0,  2, -1, -1, -1,
+#    -1,  2,  0,  3,  8, -1,
+#     10, -1,  3,  0,  1, -1,
+#    -1, -1,  8,  1,  0, -1,
+#    -1, -1, -1, -1, -1, 0
+#   ),
+#   nrow = 6,
+#   byrow = TRUE)
+# rownames(test_D) <- LETTERS[1:6]
+# colnames(test_D) <- LETTERS[1:6]
+# 
+# dfs_shortest_paths(test_D)
+# 
+# fill_missing_distances(test_D)
+```
 
 ```{r}
 D[is.na(D)] <- -1 # Temp
+D <- round(D)
 
 # Fix 1: Make sure reverse pairs match in TotalTime
 
@@ -91,12 +170,15 @@ D <- ifelse(
                 (a + b) / 2))
 )
 
-# Fix 2: Fill in NA values (NOT complete yet)
+# Fix 2: Fill in NA values using traversal algorithm
+
+# D_adjust_max <- fill_missing_distances(D)
+
+# D_adjust_avg <- dfs_shortest_paths(D, FALSE)
+
 D[D == -1] <- 0
 
-D <- round(D)
 ```
-
 
 ```{r}
 # This is for converting latitude and longitude coordinates into km (via projection)
@@ -129,36 +211,40 @@ rownames(actual_coords) <- airports$iata_code
 colnames(actual_coords) <- c("V1", "V2")
 ```
 
-
 ```{r}
-# Using our distance matrix, we run MDS to get our approximated coordinates for reconstructing the map
+# Using the different Distance matrices (based on how we choose to handle NA/-1 values), 
+# we run MDS to get our approximated coordinates for reconstructing the map
 
 # Because MDS is not unique under scaling, reflecting, and rotating, we want to transform our points to match a similar scale and orientation as the real coordinates. This allows us to directly compare our MDS result with actual points based on shape.
+
+dist_matrices <- list(D)
+
+for (dist_matrix in dist_matrices){
   
-approx_coords <- cmdscale(D, k = 2)
+  approx_coords <- cmdscale(dist_matrix, k = 2)
   
-actual_coords <- actual_coords[rownames(approx_coords),]
+  actual_coords <- actual_coords[rownames(approx_coords),]
   
-# Align MDS coordinates with actual coordinates
+  # Align MDS coordinates with actual coordinates
   
-# Shape comparison (allows scaling)
-alignment_scaled <- procrustes(
-  actual_coords,
-  approx_coords,
-  scale = TRUE
-)
+  # Shape comparison (allows scaling)
+  alignment_scaled <- procrustes(
+    actual_coords,
+    approx_coords,
+    scale = TRUE
+  )
   
-# Metric comparison (does not allow scaling)
-alignment_unscaled <- procrustes(
-  actual_coords,
-  approx_coords,
-  scale = FALSE
-)
+  # Metric comparison (does not allow scaling)
+  alignment_unscaled <- procrustes(
+    actual_coords,
+    approx_coords,
+    scale = FALSE
+  )
   
-alignment <- alignment_scaled
+  alignment <- alignment_scaled
   
-# Plot actual vs reconstructed coordinates
-plot(
+  # Plot actual vs reconstructed coordinates
+  plot(
     alignment$X,
     type = "n",
     xlab = "X (km)",
@@ -168,27 +254,47 @@ plot(
   )
   
   # Actual coordinates
-points(
+  points(
     alignment$X,
     col = "blue",
     pch = 16
   )
   
   # MDS reconstructed coordinates
-points(
+  points(
     alignment$Yrot,
     col = "red",
     pch = 17
   )
   
-legend(
+  # Add location labels
+  # text(
+  #   alignment$X,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
+  # 
+  # text(
+  #   alignment$Yrot,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
+  
+  legend(
     "topright",
     legend = c("Actual", "MDS"),
     col = c("blue", "red"),
     pch = c(16, 17)
-)
+  )
+  
+  # Calculate coordinate errors after alignment
+  errors <- sqrt(rowSums((alignment$X - alignment$Yrot)^2))
+  
+  print(c("Mean" = mean(errors), "Max" = max(errors)))
+}
 ```
-
 
 ```{r}
 # Calculate coordinate errors after alignment
@@ -196,11 +302,44 @@ errors <- sqrt(
   rowSums((alignment$X - alignment$Yrot)^2)
 )
 
-print(c("Mean" = mean(errors), "Max" = max(errors)))
+# Average error in km
+mean(errors)
+
+# Root mean squared error
+sqrt(mean(errors^2))
+
+max(errors)
 
 # Top 5 Airports that differ the least
 sort(errors)[1:5]
 
 # Top 5 Airports that differ the most
 sort(errors, decreasing = TRUE)[1:5]
+```
+
+
+```{r}
+air_travel_centered <- scale(approx_coords, center = TRUE, scale = FALSE)
+airports_centered <- scale(actual_coords, center = TRUE, scale = FALSE)
+n <- nrow(air_travel_centered)
+p <- nrow(airports_centered)
+p <- ncol(air_travel_centered)
+q <- ncol(airports_centered)
+r <- min(p,q)
+
+
+within_df <- rbind(
+  data.frame(as.table(cor(air_travel_centered)), block = "Approximated"),
+  data.frame(as.table(cor(airports_centered)), block = "Actual"))
+names(within_df) <- c("variable_row", "variable_column", "correlation", "block")
+
+ggplot(within_df, aes(variable_column, variable_row, fill = correlation)) +
+  geom_tile(colour = "white") +
+  geom_text(aes(label = sprintf("%.2f", correlation)), size = 3.5) +
+  facet_wrap(~block, scales = "free", ncol = 1) +
+  scale_fill_gradient2(low = "#5978bd", mid = "white", high = "#cd5353",
+                       midpoint = 0, limits = c(-1, 1)) +
+  labs(title = "Correlations within each block",
+       x = NULL, y = NULL, fill = "Correlation") +
+  theme(axis.text.x = element_text(angle = 35, hjust = 1))
 ```
