@@ -7,6 +7,8 @@ output: html_document
 
 Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
 
+[Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us.
+
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
@@ -25,8 +27,7 @@ air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
 
-[Data Description:]{.underline}
-The data primarily used involves the content within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for our research question. In order to make use of the dataset, it is required to handle the NA values in the ArrDelay columns as any operations with the NA values will be invalid. Since it has been viewed that there are around 10,000 NA values in the ArrDelay columns, too much information will be lost if these data points are removed. Therefore, since all of the NA columns are due to cancelled flights, it has been deemed that the best course of action is to replace the NA values with 0 to treat these cancelled flights as flights that went perfectly without any delays.
+[Data Description:]{.underline} The data primarily used involves the content within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for our research question. In order to make use of the dataset, it is required to handle the NA values in the ArrDelay columns as any operations with the NA values will be invalid. Since it has been viewed that there are around 10,000 NA values in the ArrDelay columns, too much information will be lost if these data points are removed. Therefore, since all of the NA columns are due to cancelled flights, it has been deemed that the best course of action is to replace the NA values with 0 to treat these cancelled flights as flights that went perfectly without any delays.
 
 ```{r}
 fixed_air_travel <- air_travel
@@ -45,6 +46,8 @@ ggplot(fixed_air_travel, aes(y = total_flight)) +
   labs(title = "My Boxplot", y = "Values") +
   theme_minimal()
 ```
+
+[Methodology:]{.underline} The primary method that will be used to first obtain the mapping is via MDS. More specifically, [insert type here] MDS will be used to get an approximated mapping of the united states using data obtained and processed from the "data.csv" file. Afterwards, since the mapping will possibly misaligned from the actual coordinates, it will then be aligned properly to best fit the actual data (aligning 1 approximated airport to the actual one and see how the rest of the data compares) and then scaled so the shapes of both datasets are comparable. Then, this approximated data will then be compared to the actual data via CCA to analyze how correlated/accurate the approximations are to the actual data.
 
 ```{r}
 
@@ -253,7 +256,7 @@ dist_matrices <- list(D)
 
 for (dist_matrix in dist_matrices){
   
-approx_coords <- cmdscale(D, k = 2, .eigen = TRUE)
+approx_coords <- cmdscale(D, k = 2)
 
 actual_coords <- actual_coords[rownames(approx_coords),]
 
@@ -363,9 +366,6 @@ p_distance <- ggplot(airport_pairs, aes(original, fitted)) +
 p_distance
 
 ```
-
-
-
 
 ```{r}
 
