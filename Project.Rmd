@@ -2,11 +2,12 @@
 title: "Project"
 author: "Andres Li, Akram Klai"
 date: "2026-11-23"
-output:
-  pdf_document: default
+output: html_document
 ---
 
 Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
+
+[Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
@@ -42,6 +43,8 @@ ggplot(fixed_air_travel, aes(y = total_flight)) +
   theme_minimal()
 ```
 
+[Methodology:]{.underline} The primary method that will be used to first obtain the mapping is via MDS. More specifically, [insert type here] MDS will be used to get an approximated mapping of the united states using data obtained and processed from the "data.csv" file. Afterwards, since the mapping will possibly misaligned from the actual coordinates, it will then be aligned properly to best fit the actual data (aligning 1 approximated airport to the actual one and see how the rest of the data compares) and then scaled so the shapes of both datasets are comparable. Then, this approximated data will then be compared to the actual data via CCA to analyze how correlated/accurate the approximations are to the actual data.
+
 ```{r}
 # --------------- Modifying columns and filter to top 50 origin airports ---------------
 
@@ -49,15 +52,12 @@ X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime + ArrDelay) %>% sele
 
 # X <- fixed_air_travel %>% mutate(TotalTime = CRSElapsedTime) %>% select(Origin, Dest, TotalTime) # Flight-Time Info
 
-all_locations <- sort(unique(c(X$Origin, X$Dest)))
-
 top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code, latitude_deg, longitude_deg)
 
 top_50_list <- as.list(top_50_airports$iata_code)
 
 X <- X %>% filter((Origin %in% top_50_list))
 ```
-
 
 ```{r}
 # --------------- Create and Clean Dissimilarity matrix ---------------
@@ -67,16 +67,14 @@ wide_X <- X %>%
      values_from = TotalTime,
      values_fn = mean,
    )
-
 D <- as.matrix(wide_X[, -1])
 rownames(D) <- sort(wide_X$Origin)
- 
-# Reorder columns to match rows
-D <- D[, rownames(D), drop = FALSE]
 
+# Reorder columns to match rows and set diagonals to 0
+D <- D[, rownames(D), drop = FALSE]
 diag(D) <- 0
 
-# Calculate the average of each pair and its reverse (ignoring missing values) to make the matrix symmetric
+# Calculate the average of each pair and its reverse (ignoring missing (-1) values) to make the matrix symmetric
 a <- D
 b <- t(D)
 
@@ -85,6 +83,7 @@ D <- ifelse(is.na(a) & is.na(b), NA,
          ifelse(is.na(b), a,
             (a + b) / 2))
     )
+
 # Remove columns w/ most NA values
 max_NA <- sort(colSums(is.na(D)), decreasing = TRUE)
 D <- D[!(rownames(D) %in% names(max_NA)[1:3]), !(colnames(D) %in% names(max_NA)[1:3])]
@@ -96,10 +95,10 @@ D_temp[is.na(D_temp)] <- 0
 NA_col_idxs <- which(is.na(D), arr.ind = TRUE)[, 2]
 D[is.na(D)] <- colMeans(D_temp)[NA_col_idxs]
 
+# Round off values and sort columns and rows alphabetically
 D <- round(D)
 D <- D[sort(rownames(D)), sort(rownames(D))]
 ```
-
 
 ```{r}
 # --------------- Visualize Dissimilarity matrix ---------------
@@ -115,7 +114,7 @@ p_heatmap <- ggplot(dist_df, aes(origin, dest, fill = flight_time)) +
   scale_x_discrete(expand = c(0, 0)) +
   scale_y_discrete(expand = c(0, 0)) +
   coord_equal() +
-  labs(title = "Average Flight Times Between Airports", x = NULL, y = NULL) +
+  labs(title = "Average Flight Times Between Airports") +
   theme(
     axis.text.x = element_text(angle = 90, hjust = 1, vjust = 1, size = 5),
     axis.text.y = element_text(size = 5),
@@ -219,36 +218,41 @@ final_stress <- res$value
 print(paste("Minimized Stress:", round(final_stress, 4)))
 ```
 
+
 ```{r}
 # --------------- MDS Results & Comparison ---------------
 
 # Because MDS is not unique under scaling, reflecting, and rotating, we want to transform our points to match a similar scale and orientation as the real coordinates. This allows us to directly compare our MDS result with actual points based on shape.
 
-# Align MDS coordinates with actual coordinates
-# Shape comparison (allows scaling)
+# Align MDS coordinates with actual coordinates and allows scaling (Shape comparison)
 alignment_scaled_met <- procrustes(
-                        actual_coords,
-                        mds_metric_coords,
-                        scale = TRUE
+                          actual_coords,
+                          mds_metric_coords,
+                          scale = TRUE
                       )
+
+actual_coords <- actual_coords[rownames(mds_metric_coords),]
+
+D_real <- as.matrix(dist(actual_coords))
   
 # Plot actual vs reconstructed coordinates
 plot(
-    actual_coords,
+    alignment_scaled_met$X,
     type = "n",
     xlab = "X (km)",
     ylab = "Y (km)",
     main = "Actual vs MDS Coordinates",
     asp = 1
   )
-  
+
 # Actual coordinates
 points(
-    actual_coords,
+    alignment_scaled_met$X,
     col = "blue",
     pch = 16
   )
-  
+
+
 # MDS reconstructed coordinates
 points(
     alignment_scaled_met$Yrot,
@@ -256,12 +260,27 @@ points(
     pch = 17
   )
   
+  # Add location labels
+  # text(
+  #   alignment$X,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
+  # 
+  # text(
+  #   alignment$Yrot,
+  #   labels = rownames(actual_coords_small),
+  #   pos = 3,
+  #   cex = 0.7
+  # )
+  
 legend(
     "topright",
     legend = c("Actual", "Metric MDS"),
     col = c("blue", "red"),
-    pch = c(16, 17, 17)
-)
+    pch = c(16, 17)
+  )
 ```
 
 ```{r}
@@ -281,15 +300,15 @@ c("Max Error MMDS" = max(errors_met))
 # --------------- Fitted distance v.s Euclidean distance  ---------------
 metric_distance <- as.matrix(D_real)
 
-metric_pairs <- data.frame(
+airport_pairs <- data.frame(
     original = as.numeric(metric_distance) / sqrt(mean(original^2)),
     fitted = as.numeric(D) / sqrt(mean(fitted^2)),
     rel_dist_err = sqrt(sum((original - fitted)^2) / sum(original^2))
 )
 
-unique(metric_pairs$rel_dist_err)
+unique(airport_pairs$rel_dist_err)
 
-p_metric_distance_fit <- ggplot(metric_pairs, aes(original, fitted)) +
+p_distance <- ggplot(airport_pairs, aes(original, fitted)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "#315f42") +
   geom_point(size = 0.65, alpha = 0.18, colour = "#16847f") +
   coord_equal() +
@@ -297,4 +316,227 @@ p_metric_distance_fit <- ggplot(metric_pairs, aes(original, fitted)) +
        y = "Fitted distance (based on flight time)")
 p_metric_distance_fit
 
+```
+
+```{r}
+#PCA begins
+Actual_Dist <- as.data.frame(as.matrix(dist(actual_coords)))
+filtered_air_travel <- fixed_air_travel %>% select(Origin, Dest, CRSElapsedTime, ArrDelay)
+filtered_air_travel <- filtered_air_travel %>% filter((Origin %in% top_50_list))
+
+merged_filter_approx <- filtered_air_travel %>%
+  group_by(Origin, Dest) %>%
+  summarise(mean_flight_time = mean(CRSElapsedTime, na.rm = TRUE), mean_delay = mean(ArrDelay, na.rm = TRUE)) %>%
+  ungroup()
+
+
+# Keep only the lower triangle (excludes diagonal and duplicates)
+ind <- which(lower.tri(Actual_Dist), arr.ind = TRUE)
+
+pair_dist <- data.frame(
+  Origin = rownames(Actual_Dist)[ind[, 1]],
+  Dest = colnames(Actual_Dist)[ind[, 2]],
+  Dist = Actual_Dist[ind]
+)
+
+merged_filter_approx <- semi_join(merged_filter_approx, pair_dist, by = c("Origin", "Dest"))
+pair_dist <- semi_join(pair_dist, merged_filter_approx, by = c("Origin", "Dest"))
+
+
+merged_data = cbind(merged_filter_approx, pair_dist[,3])
+
+merged_data <- scale(merged_data[3:5], center = TRUE, scale = TRUE)
+
+PCA_result <- prcomp(merged_data)
+PCA_result$sdev^2/sum(PCA_result$sdev^2)
+PCA_result
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r}
+# air_travel_centered <- scale(merged_filter_approx[2:3], center = TRUE, scale = FALSE)
+# airports_centered <- scale(Actual_Dist, center = TRUE, scale = FALSE)
+# 
+# 
+# n <- nrow(air_travel_centered)
+# p <- ncol(air_travel_centered)
+# q <- ncol(airports_centered)
+# r <- min(p,q)
+# 
+# 
+# within_df <- rbind(
+#   data.frame(as.table(cor(air_travel_centered)), block = "Approximated"),
+#   data.frame(as.table(cor(airports_centered)), block = "Actual"))
+# names(within_df) <- c("variable_row", "variable_column", "correlation", "block")
+# 
+# ggplot(within_df, aes(variable_column, variable_row, fill = correlation)) +
+#   geom_tile(colour = "white") +
+#   geom_text(aes(label = sprintf("%.2f", correlation)), size = 3.5) +
+#   facet_wrap(~block, scales = "free", ncol = 1) +
+#   scale_fill_gradient2(low = "#5978bd", mid = "white", high = "#cd5353",
+#                        midpoint = 0, limits = c(-1, 1)) +
+#   labs(title = "Correlations within each block",
+#        x = NULL, y = NULL, fill = "Correlation") +
+#   theme(axis.text.x = element_text(angle = 35, hjust = 1))
+# 
+# 
+# cross_df <- as.data.frame(as.table(cor(air_travel_centered, airports_centered)))
+# names(cross_df) <- c("approximated", "actual", "correlation")
+# ggplot(cross_df, aes(approximated, actual, fill = correlation)) +
+#   geom_tile(colour = "white") +
+#   geom_text(aes(label = sprintf("%.2f", correlation)), size = 3.5) +
+#   scale_fill_gradient2(low = "#5978bd", mid = "white", high = "#cd5353",
+#                        midpoint = 0, limits = c(-1, 1)) +
+#   labs(title = "Pairwise correlations between the two blocks",
+#        x = "Actual", y = "Approximated", fill = "Correlation") +
+#   theme(axis.text.x = element_text(angle = 35, hjust = 1))
+# 
+# Sx <- cov(air_travel_centered)
+# Sy <- cov(airports_centered)
+# Sxy <- cov(air_travel_centered, airports_centered)
+# 
+# approx_coords_decomp <- eigen(Sx, symmetric = TRUE)
+# white_approx <- approx_coords_decomp$vectors %*% diag(1/sqrt(approx_coords_decomp$values)) %*% t(approx_coords_decomp$vectors)
+# 
+# actual_coords_decomp <- eigen(Sy, symmetric = TRUE)
+# white_actual <- actual_coords_decomp$vectors %*% diag(1/sqrt(actual_coords_decomp$values)) %*% t(actual_coords_decomp$vectors)
+# 
+# Sxy_tilde <- white_approx %*% Sxy %*% white_actual
+# SVD <- svd(Sxy_tilde)
+# Utilde <- SVD$u[, 1:r]
+# Vtilde <- SVD$v[, 1:r]
+# rho <- SVD$d
+# U <- white_approx %*% Utilde
+# V <- white_actual %*% Vtilde
+# rownames(U) <- colnames(air_travel_centered)
+# rownames(V) <- colnames(airports_centered)
+# colnames(U) <- colnames(V) <- paste0("CCA", 1:r)
+# 
+# A <- air_travel_centered %*% U
+# B <- airports_centered %*% V
+# 
+# round(cov(A), 3)
+# round(cov(B), 3)
+# round(cor(A,B), 3)
+```
+
+```{r}
+# ggplot(data.frame(pair = 1:r, correlation = rho),
+#        aes(pair, correlation)) +
+#   geom_col(fill = "#137d78", width = 0.65) +
+#   geom_text(aes(label = sprintf("%.2f", correlation)), vjust = -0.4) +
+#   scale_x_continuous(breaks = 1:r) +
+#   scale_y_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.05))) +
+#   labs(title = "Canonical correlations on the airport positions",
+#        x = "Canonical pair", y = "Sample correlation")
+# 
+# head(A[, 1:2])
+# head(B[, 1:2])
+# 
+# score_df <- do.call(rbind, lapply(1:2, function(j) data.frame(
+#   approx_score = A[, j], actual_score = B[, j],
+#   pair = paste0("Pair ", j, ": r = ", sprintf("%.3f", rho[j])))))
+# ggplot(score_df, aes(approx_score, actual_score)) +
+#   geom_hline(yintercept = 0, colour = "grey85") +
+#   geom_vline(xintercept = 0, colour = "grey85") +
+#   geom_point(size = 2.7, alpha = 0.9) +
+#   facet_wrap(~pair) +
+#   coord_equal() +
+#   labs(title = "Matched Approximated and Actual scores",
+#        x = "Approx canonical score (unit sample SD)",
+#        y = "Actual canonical score (unit sample SD)")
+# 
+# weight_df <- rbind(
+#   data.frame(variable = rep(rownames(U), 2),
+#     weight = c(U[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = p),
+#     block = "Approx weights"),
+#   data.frame(variable = rep(rownames(V), 2),
+#     weight = c(V[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = q),
+#     block = "Actual weights"))
+# ggplot(weight_df, aes(weight, variable, fill = pair)) +
+#   geom_col(width = 0.65, show.legend = FALSE) +
+#   geom_vline(xintercept = 0, colour = "grey45") +
+#   facet_wrap(vars(block, pair), scales = "free", ncol = 2) +
+#   scale_fill_manual(values = c(CCA1 = "#137d78", CCA2 = "#7357a5")) +
+#   labs(title = "Weights defining the first two canonical score pairs",
+#        x = "Canonical weight", y = NULL)
+# 
+
+
+```
+
+```{r}
+# fit <- stats::cancor(air_travel_centered, airports_centered, xcenter = FALSE, ycenter = FALSE)
+# knitr::kable(data.frame(pair = 1:r, SVD = rho, cancor = fit$cor),
+#              digits = 4)
+# 
+# Ur <- fit$xcoef * sqrt(n - 1)
+# Vr <- fit$ycoef * sqrt(n - 1)
+# 
+# svd_weights <- weight_df
+# svd_weights$method <- "SVD"
+# 
+# r_weights <- rbind(
+#   data.frame(variable = rep(rownames(Ur), 2),
+#     weight = c(Ur[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = p),
+#     block = "Approx weights"),
+#   data.frame(variable = rep(rownames(Vr), 2),
+#     weight = c(Vr[, 1:2]), pair = rep(c("CCA1", "CCA2"), each = q),
+#     block = "Actual weights"))
+# r_weights$method <- "cancor()"
+# comparison_df <- rbind(svd_weights, r_weights)
+# 
+# ggplot(comparison_df, aes(weight, variable, fill = method)) +
+#   geom_col(position = "dodge", width = 0.7) +
+#   geom_vline(xintercept = 0, colour = "grey45") +
+#   facet_wrap(vars(block, pair), scales = "free", ncol = 2) +
+#   scale_fill_manual(values = c(SVD = "#137d78", `cancor()` = "#cc5353")) +
+#   labs(title = "First two canonical directions: SVD and cancor()",
+#        x = "Canonical weight", y = NULL, fill = "Method")
+# #CCA ends
 ```
