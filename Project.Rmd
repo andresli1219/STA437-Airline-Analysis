@@ -393,7 +393,9 @@ pair_dist <- semi_join(pair_dist, merged_filter_approx, by = c("Origin", "Dest")
 
 merged_data = cbind(merged_filter_approx, pair_dist[,3])
 
-PCA_result <- prcomp(merged_data[3:5])
+merged_data <- scale(merged_data[3:5], center = TRUE, scale = TRUE)
+
+PCA_result <- prcomp(merged_data)
 PCA_result$sdev^2/sum(PCA_result$sdev^2)
 PCA_result
 ```
