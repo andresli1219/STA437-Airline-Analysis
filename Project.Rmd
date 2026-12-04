@@ -26,7 +26,6 @@ air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
 
-[Data Description:]{.underline} The data primarily used involves the content within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for our research question. In order to make use of the dataset, it is required to handle the NA values in the ArrDelay columns as any operations with the NA values will be invalid. Since it has been viewed that there are around 10,000 NA values in the ArrDelay columns, too much information will be lost if these data points are removed. Therefore, since all of the NA columns are due to cancelled flights, it has been deemed that the best course of action is to replace the NA values with 0 to treat these cancelled flights as flights that went perfectly without any delays.
 
 ```{r}
 # --------------- Data Summary & Cleaning (Before modifying columns)  ---------------
@@ -42,14 +41,22 @@ top_50_list <- as.list(top_50_airports$iata_code)
 filtered_air_travel <- fixed_air_travel %>% select(Origin, Dest, CRSElapsedTime, ArrDelay)
 filtered_air_travel <- filtered_air_travel %>% filter((Origin %in% top_50_list))
 
-total_flight <- fixed_air_travel$CRSElapsedTime + fixed_air_travel$ArrDelay
-summary(total_flight)
-hist(total_flight)
-ggplot(fixed_air_travel, aes(y = total_flight)) +
-  geom_boxplot(fill = "skyblue") +
-  labs(title = "My Boxplot", y = "Values") +
-  theme_minimal()
 ```
+[Data Description:]{.underline} The data is found within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for the research question. Since this data includes all the airports, less visited airports will be less reliable. Hence, only the top 50 airports will be considered for analysis as they are likely to contain the most important and relevant information. In order to make use of the dataset, it is required to handle the missing values in the ArrDelay columns as any operations with the missing values will be invalid. Since all the missing values in the delay column are due to cancelled flights, it is most reasonable to remove the data of these flights as they do not accurately represent the flight time between the two airports.
+```{r}
+
+summary(fixed_air_travel$CRSElapsedTime)
+summary(fixed_air_travel$ArrDelay)
+
+par(mfrow = c(1, 2))
+hist(fixed_air_travel$CRSElapsedTime, main = "Histogram of Elapsed Time", xlab = "Elapsed Time")
+hist(fixed_air_travel$ArrDelay, main = "Histogram of Delay", xlab = "Arrival Delay")
+
+par(mfrow = c(1, 2))
+boxplot(fixed_air_travel$CRSElapsedTime, main = "Box Plot of Elapsed Time", ylab = "Elapsed Time")
+boxplot(fixed_air_travel$ArrDelay, main = "Box Plot of Delay", ylab = "Arrival Delay")
+```
+
 
 **Needs to Change** [Methodology:]{.underline} The primary method that will be used to first obtain the mapping is via MDS. More specifically, [insert type here] MDS will be used to get an approximated mapping of the united states using data obtained and processed from the "data.csv" file. Afterwards, since the mapping will possibly misaligned from the actual coordinates, it will then be aligned properly to best fit the actual data (aligning 1 approximated airport to the actual one and see how the rest of the data compares) and then scaled so the shapes of both datasets are comparable. Then, this approximated data will then be compared to the actual data via CCA to analyze how correlated/accurate the approximations are to the actual data.
 
