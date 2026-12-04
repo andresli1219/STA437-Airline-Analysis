@@ -340,21 +340,18 @@ c("Max Error MMDS" = max(errors_met))
 # --------------- Fitted distance v.s Euclidean distance  ---------------
 metric_distance <- as.matrix(D_real)
 
-
-original = as.numeric(metric_distance) / sqrt(mean(original^2))
-fitted = as.numeric(D) / sqrt(mean(fitted^2))
+original = as.numeric(metric_distance)
+fitted = as.numeric(D)
 rel_dist_err = sqrt(sum((original - fitted)^2) / sum(original^2))
 
-airport_pairs <- as.data.frame(c(Original = original, Fitted = fitted))
+airport_pairs <- as.data.frame(cbind(original / sqrt(mean(original^2)), fitted / sqrt(mean(fitted^2))))
 
 rel_dist_err
 
-p_distance <- ggplot(airport_pairs, aes(Original, Fitted)) +
+ggplot(airport_pairs, aes(V1, V2)) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "#315f42") +
   geom_point(size = 0.65, alpha = 0.18, colour = "#16847f") +
   coord_equal() +
   labs(x = "Input distance / RMS input distance (Euclidean)",
        y = "Fitted distance (based on flight time)")
-p_metric_distance_fit
-
 ```
