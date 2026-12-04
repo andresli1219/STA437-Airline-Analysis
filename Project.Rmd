@@ -56,6 +56,7 @@ par(mfrow = c(1, 2))
 boxplot(fixed_air_travel$CRSElapsedTime, main = "Box Plot of Elapsed Time", ylab = "Elapsed Time")
 boxplot(fixed_air_travel$ArrDelay, main = "Box Plot of Delay", ylab = "Arrival Delay")
 ```
+Observing both the histogram and box plots produced from the columns, it is clear that the ArrDelay column is much more heavily skewed than the CRElapsedTime column, which means that the delay columns are relatively small and are likely to be removed later.
 
 
 **Needs to Change** [Methodology:]{.underline} The primary method that will be used to first obtain the mapping is via MDS. More specifically, [insert type here] MDS will be used to get an approximated mapping of the united states using data obtained and processed from the "data.csv" file. Afterwards, since the mapping will possibly misaligned from the actual coordinates, it will then be aligned properly to best fit the actual data (aligning 1 approximated airport to the actual one and see how the rest of the data compares) and then scaled so the shapes of both datasets are comparable. Then, this approximated data will then be compared to the actual data via CCA to analyze how correlated/accurate the approximations are to the actual data.
