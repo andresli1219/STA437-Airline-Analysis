@@ -18,9 +18,10 @@ library(ggplot2)
 library(ggfortify)
 
 #install.packages("sf", type = "binary")
-library(sf)
+library(sf) # This is for converting latitude and longitude coordinates into km (via projection)
+
 #install.packages("vegan", type = "binary")
-library(vegan)
+library(vegan) # This is for aligning MDS to real coorinates for direct shape comparison
 
 air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
@@ -31,16 +32,14 @@ airports <- read.csv("airports.csv")
 ```{r}
 # --------------- Data Summary & Cleaning (Before modifying columns)  ---------------
 
-fixed_air_travel <- air_travel
-
-fixed_air_travel <- fixed_air_travel %>% filter(!is.na(ArrDelay))
-
 top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code, latitude_deg, longitude_deg)
 
 top_50_list <- as.list(top_50_airports$iata_code)
 
-filtered_air_travel <- fixed_air_travel %>% select(Origin, Dest, CRSElapsedTime, ArrDelay)
-filtered_air_travel <- filtered_air_travel %>% filter((Origin %in% top_50_list))
+sum(is.na(air_travel$ArrDelay))
+
+filtered_air_travel <- air_travel
+filtered_air_travel <- filtered_air_travel %>% select(Origin, Dest, CRSElapsedTime, ArrDelay) %>% filter((Origin %in% top_50_list) & !is.na(ArrDelay))
 
 total_flight <- fixed_air_travel$CRSElapsedTime + fixed_air_travel$ArrDelay
 summary(total_flight)
@@ -51,12 +50,18 @@ ggplot(fixed_air_travel, aes(y = total_flight)) +
   theme_minimal()
 ```
 
-**Needs to Change** [Methodology:]{.underline} The primary method that will be used to first obtain the mapping is via MDS. More specifically, [insert type here] MDS will be used to get an approximated mapping of the united states using data obtained and processed from the "data.csv" file. Afterwards, since the mapping will possibly misaligned from the actual coordinates, it will then be aligned properly to best fit the actual data (aligning 1 approximated airport to the actual one and see how the rest of the data compares) and then scaled so the shapes of both datasets are comparable. Then, this approximated data will then be compared to the actual data via CCA to analyze how correlated/accurate the approximations are to the actual data.
+[Methodology:]{.underline} There are two underlying parts to this project:
+
+1.  Determining which flight-time features are most correlated with the real distances
+
+2.  Approximating geographic locations using previous flight-time features
+
+The only flight-time features are CRSElapsedTime and ArrDelay. For the first part, PCA is used on a new dataset that combines the two features with the real distances to compare the correlation of their respective scores. This method was chosen because PCA maximizes the total variance explained, revealing which features are most relevant and correlated with each other, while being easy to interpret and visualize. After PCA, the features (or linear combinations of features) that are most correlated with real distance are then used to create a dissimilarity matrix representing an approximate of these distances. The second part involves applying MDS to this dissimilarity matrix to get an approximate mapping of the real locations of airports in the filtered dataset. MDS is especially crucial for evaluating how well flight-time features can describe geographic locations and can handle non-Euclidean distance metrics, which may fit better given our data. 
+
+Before beginning this procedure, it is important to consider what kind of distance is being compared to the flight-time features. The "airports.csv" dataset contains the locations of each airport in terms of latitude and longitude coordinates. Because of the curvature of the Earth, distances in terms of latitude and longitude vary differently depending on the latitude of the locations and therefore not a non-Euclidean distance. This makes interpretation difficult and less reliable since our methods rely on using Euclidean real distances. To resolve this, we projection the coordinates using the "sf" library onto a flat space centered around the mean of all points, which is then converted into kilometers. Because it is a projection, certain distances may be skewed, especially larger distances, but the airports are close enough to each other such that this distortion is negligible for the purpose of this project.
 
 ```{r}
 # --------------- Coordinate Transformation via Projection ---------------
-
-# This is for converting latitude and longitude coordinates into km (via projection)
 
 # Calculate geographic centre
 lat0 <- mean(airports$latitude_deg)
@@ -69,7 +74,7 @@ actual_sf <- st_as_sf(
   crs = 4326
 )
 
-# Create local azimuthal equidistant projection
+# Creates local projection
 local_crs <- paste0(
   "+proj=aeqd +lat_0=", lat0,
   " +lon_0=", lon0,
@@ -84,17 +89,17 @@ actual_coords <- st_coordinates(actual_projected) / 1000
 
 rownames(actual_coords) <- airports$iata_code
 colnames(actual_coords) <- c("V1", "V2")
+
+Actual_Dist <- as.data.frame(as.matrix(dist(actual_coords)))
 ```
 
 ```{r}
 # --------------- Apply PCA on Combined Data ---------------
-Actual_Dist <- as.data.frame(as.matrix(dist(actual_coords)))
 
 merged_filter_approx <- filtered_air_travel %>%
   group_by(Origin, Dest) %>%
   summarise(mean_flight_time = mean(CRSElapsedTime, na.rm = TRUE), mean_delay = mean(ArrDelay, na.rm = TRUE)) %>%
   ungroup()
-
 
 # Keep only the lower triangle (excludes diagonal and duplicates)
 ind <- which(lower.tri(Actual_Dist), arr.ind = TRUE)
@@ -140,9 +145,9 @@ autoplot(
 ```
 
 ```{r}
-# --------------- Modifying columns and filter to top 50 origin airports ---------------
+# --------------- Modifying columns ---------------
 
-X <- filtered_air_travel %>% mutate(TotalTime = CRSElapsedTime) %>% select(Origin, Dest, TotalTime)
+X <- filtered_air_travel %>% mutate(TotalTime = CRSElapsedTime) %>% select(Origin, Dest, TotalTime) %>% distinct(Origin, Dest, TotalTime)
 
 ```
 
@@ -235,7 +240,6 @@ p_eigen
 
 ```
 
-
 ```{r}
 # --------------- MDS Optimization ---------------
 
@@ -260,19 +264,20 @@ stress_func <- function(par, d_target, n, k) {
 res <- optim(
   par = as.vector(init_coords),
   fn = stress_func,
-  d_target = D_real,
-  n = nrow(D_real),
+  d_target = dist(D),
+  n = nrow(dist(D)),
   k = r,
   method = "BFGS"
 )
 
-mds_metric_coords <- matrix(res$par, nrow = n, ncol = r)
+res$par
+
+mds_metric_coords <- matrix(res$par, nrow = nrow(actual_coords), ncol = r)
 rownames(mds_metric_coords) <- labels(D_real)
 final_stress <- res$value
 
 print(paste("Minimized Stress:", round(final_stress, 4)))
 ```
-
 
 ```{r}
 # --------------- MDS Results & Comparison ---------------
@@ -287,8 +292,6 @@ alignment_scaled_met <- procrustes(
                       )
 
 actual_coords <- actual_coords[rownames(mds_metric_coords),]
-
-D_real <- as.matrix(dist(actual_coords))
   
 # Plot actual vs reconstructed coordinates
 plot(
