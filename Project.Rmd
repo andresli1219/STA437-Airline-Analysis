@@ -85,9 +85,7 @@ There are two underlying parts to this project:
 
 The only flight-time features are CRSElapsedTime and ArrDelay. For the first part, PCA is used on a new dataset that combines the two features with the real distances to compare the correlation of their respective scores. This method was chosen because PCA maximizes the total variance explained, revealing which features are most relevant and correlated with each other, while being easy to interpret and visualize. After PCA, the features (or linear combinations of features) that are most correlated with real distance are then used to create a dissimilarity matrix representing an approximate of these distances. The second part involves applying MDS to this dissimilarity matrix to get an approximate mapping of the real locations of airports in the filtered dataset. MDS is especially crucial for evaluating how well flight-time features can describe geographic locations and can handle non-Euclidean distance metrics, which may fit better given our data. 
 
-Before beginning this procedure, it is important to consider what kind of distance is being compared to the flight-time features. The "airports.csv" dataset contains the locations of each airport in terms of latitude and longitude coordinates. Because of the curvature of the Earth, distances in terms of latitude and longitude vary differently depending on the latitude of the locations and therefore not a non-Euclidean distance. This makes interpretation difficult and less reliable since our methods rely on using Euclidean real distances. To resolve this, we projection the coordinates using the "sf" library onto a flat space centered around the mean of all points, which is then converted into kilometers. Because it is a projection, certain distances may be skewed, especially larger distances, but the airports are close enough to each other such that this distortion is negligible for the purpose of this project.
-
-```{r, echo=FALSE}
+```{r, echo=FALSE, fig.width=10, fig.height=5}
 # --------------- Coordinate Transformation via Projection ---------------
 
 # Calculate geographic centre
@@ -118,7 +116,14 @@ rownames(actual_coords) <- airports$iata_code
 colnames(actual_coords) <- c("V1", "V2")
 
 Actual_Dist <- as.data.frame(as.matrix(dist(actual_coords)))
+
+par(mfrow = c(1, 2))
+plot(actual_coords, main = "Before projection")
+plot(airports[2:3], main = "After projection")
+
 ```
+
+Before beginning this procedure, it is important to consider what kind of distance is being compared to the flight-time features. The "airports.csv" dataset contains the locations of each airport in terms of latitude and longitude coordinates. Because of the curvature of the Earth, distances in terms of latitude and longitude vary differently depending on the latitude of the locations and therefore not a non-Euclidean distance. This makes interpretation difficult and less reliable since our methods rely on using Euclidean real distances. To resolve this, we projection the coordinates using the "sf" library onto a flat space centered around the mean of all points, which is then converted into kilometers. Because it is a projection, certain distances may be skewed, especially larger distances, but the airports are close enough to each other such that this distortion is negligible for the purpose of this project.
 
 \newpage
 \underline{Results:}
@@ -175,7 +180,7 @@ autoplot(
   theme_minimal(base_size = 14)
 ```
 
-[Results:]{.underline} After applying PCA on the merged data set, the result that the first two principle components explains above 90% of the total variance and these are then used in the bi-plot (shown above) to get the scores of each data point and weights of each features. According to the bi-plot, mean_flight_time and real_distance have very similar and larger weights than the weight for mean_delay. This suggests two main things: 
+[Results for PCA:]{.underline} After applying PCA on the merged data set, the result that the first two principle components explains above 90% of the total variance and these are then used in the bi-plot (shown above) to get the scores of each data point and weights of each features. According to the bi-plot, mean_flight_time and real_distance have very similar and larger weights than the weight for mean_delay. This suggests two main things: 
 1.    mean_flight_time is highly correlated with real_distances due to the similar weights
 2.    mean_delay does not provide as much information and has little to no correlation with the real_distance
 
@@ -322,6 +327,7 @@ final_stress <- res$value
 
 print(paste("Minimized Stress:", round(final_stress, 4)))
 ```
+
 After applying metric MDS, the alogrithm returned a minimized stress of 0.2825. This means that our points should be as close to representing the dissimilarity matrix and that further analysis can focus on how well the shape of the mapping of the points fits the expected result from the real coordinates. Since MDS is not unique under scaling, reflecting and rotating, direct comparison to the true mapping of points will not be reliable and require some alignment first. The library "vegan" fixes the alignment issue by scaling and realigning the points with the real data. This allows direct comparison between the MDS results and the actual points.
 
 ```{r, echo=FALSE}
@@ -370,6 +376,7 @@ legend(
     pch = c(16, 17)
   )
 ```
+
 The displayed mapping gives the result of the metric MDS in red and the actual displayed coordinates in blue. While the general shape is somewhat similar to the United states as mapped by the actual coordinates, visually it is still very inaccurate. To confirm initial observations, a comparison between the approximated airport locations and actual airport locations will be performed. 
 
 ```{r, echo=FALSE}
