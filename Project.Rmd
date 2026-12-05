@@ -1,13 +1,21 @@
 ---
-title: "Project"
-author: "Andres Li, Akram Klai"
-date: "2026-11-23"
 output: pdf_document
 fontsize: 12pt
 linestretch: 1.5
 geometry: margin=1in
 ---
+\begin{center}
+\vspace*{7cm}
 
+{\LARGE \textbf{Analyzing the Association Between Flight-Times and Actual Geographical Information}}
+
+\vspace{0.5cm}
+{\large Andres Li, Akram Klai}
+
+\vspace{0.3cm}
+\today
+\end{center}
+\newpage
 Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
 
 [Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us.
@@ -48,14 +56,18 @@ filtered_air_travel <- filtered_air_travel %>% filter((Origin %in% top_50_list))
 [Data Description:]{.underline} The data is found within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for the research question. Since this data includes all the airports, less visited airports will be less reliable. Hence, only the top 50 airports will be considered for analysis as they are likely to contain the most important and relevant information. In order to make use of the dataset, it is required to handle the missing values in the ArrDelay columns as any operations with the missing values will be invalid. Since all the missing values in the delay column are due to cancelled flights, it is most reasonable to remove the data of these flights as they do not accurately represent the flight time between the two airports.
 
 ```{r, echo=FALSE}
-
 summary(fixed_air_travel$CRSElapsedTime)
 summary(fixed_air_travel$ArrDelay)
+```
 
+
+```{r, echo=FALSE}
 par(mfrow = c(1, 2))
 hist(fixed_air_travel$CRSElapsedTime, main = "Histogram of Elapsed Time", xlab = "Elapsed Time")
 hist(fixed_air_travel$ArrDelay, main = "Histogram of Delay", xlab = "Arrival Delay")
+```
 
+```{r, echo=FALSE}
 par(mfrow = c(1, 2))
 boxplot(fixed_air_travel$CRSElapsedTime, main = "Box Plot of Elapsed Time", ylab = "Elapsed Time")
 boxplot(fixed_air_travel$ArrDelay, main = "Box Plot of Delay", ylab = "Arrival Delay")
@@ -371,3 +383,28 @@ ggplot(airport_pairs, aes(V1, V2)) +
   labs(x = "Input distance / RMS input distance (Euclidean)",
        y = "Fitted distance (based on flight time)")
 ```
+
+\newpage
+\underline{Discussion:}
+\newline
+At the end of the analysis, it was concluded that the association between flight time and actual geographical information is quite weak. The locations of the airports predicted by the metric MDS too inaccurate which in part can be due to some possible flaws within the data processing. during the data processing, the cancelled flights with missing delay values were removed due to them not accurately representing actual flights. However, it was later observed via PCA that the flight delay had little to no significance to the actual data itself so there is potentially valuable information that was lost during initial processing of the data. 
+\newline
+\newline
+Moreover, there is a possibility that only utilizing the top 50 airports could have resulted in too much information lost. While this is unlikely due to many missing values being present when trying to use all the data available, there is a possibility that the data between 50 airports is not enough to approximate the geography of the US using MDS. Furthermore, some of the top 50 columns with the most missing values was also removed which could have resulted in the loss of some important information. There is also the issue regarding to how missing values were handled in the dissimilarity matrix and how the solution was to simply get the column mean and set the missing values to be that mean. While it is the best method of handling it that was settled upon, such an operation is an example of extrapolation and results in the updated matrix being biased as outliers in a column can heavily skew the column mean and cause an inaccurate approximation.
+
+
+\newpage
+\underline{\large References}
+\newline
+\underline{Tutorial Materials}
+\newline
+The code used for the metric MDS process uses code from tutorial 6 as it is the tutorial in which MDS is performed. Moreover, the code used for the PCA analysis also utilized some code from tutorial 3 as it contains the code for doing standard PCA processes
+\newline
+\newline
+\underline{Additional Libraries Used}
+\newline
+There are a total of 2 additional libraries apart from the ones used in lectures that was used in this study: the sf library and the vegan library. 
+\newline
+The sf library was used to convert the latitude and longitude of the actual airport coordinates into km via a projection. This was mainly done because comparing the actual coordinates in latitude and longitude to approximated coordinates that are measured in minutes would not yield accurate results as latitude and longitude operate in 3 dimensions while the predicted distance matrix is in 2. 
+\newline
+The vegan library was used to align the approximated coordinates obtained from MDS with the actual coordinates after they were converted to km.
