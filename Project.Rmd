@@ -28,10 +28,10 @@ library(dplyr)
 library(ggplot2)
 library(ggfortify)
 
-#install.packages("sf", type = "binary")
+install.packages("sf", type = "binary")
 library(sf) # This is for converting latitude and longitude coordinates into km (via projection)
 
-#install.packages("vegan", type = "binary")
+install.packages("vegan", type = "binary")
 library(vegan) # This is for aligning MDS to real coorinates for direct shape comparison
 
 air_travel <- read.csv("air_travel.csv")
