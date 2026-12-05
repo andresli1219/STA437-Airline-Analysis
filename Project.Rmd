@@ -18,7 +18,7 @@ geometry: margin=1in
 \newpage
 Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
 
-[Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us.
+[Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us. Moreover, we have seen a possibility in how statistical methods are used in the real world to predict much more than numerical values and can actually be applied to topics like geography.
 
 ```{r setup, include=FALSE, echo=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
@@ -51,6 +51,7 @@ filtered_air_travel <- filtered_air_travel %>% select(Origin, Dest, CRSElapsedTi
 ```
 
 [Data Description:]{.underline} The data is found within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for the research question. Since this data includes all the airports, less visited airports will be less reliable. Hence, only the top 50 airports will be considered for analysis as they are likely to contain the most important and relevant information. In order to make use of the dataset, it is required to handle the missing values in the ArrDelay columns as any operations with the missing values will be invalid. Since all the missing values in the delay column are due to cancelled flights, it is most reasonable to remove the data of these flights as they do not accurately represent the flight time between the two airports.
+\newpage
 
 ```{r, echo=FALSE}
 
@@ -58,21 +59,21 @@ summary(filtered_air_travel$CRSElapsedTime)
 summary(filtered_air_travel$ArrDelay)
 
 ```
-
+This table shows the current statistical summaries of both the delay and the flight times with the flight time being the first row and the delay being the second. From this data, it is very apparent that the range of the delay varies a lot more than the flight time and the median, first, and third quartile are very far from the maximum value. This is due to flight delays having particularly large outliers and will most likely cause the data to be skewed.
 
 ```{r, echo=FALSE}
 par(mfrow = c(1, 2))
 hist(filtered_air_travel$CRSElapsedTime, main = "Histogram of Elapsed Time", xlab = "Elapsed Time")
 hist(filtered_air_travel$ArrDelay, main = "Histogram of Delay", xlab = "Arrival Delay")
 ```
-
+As predicted from the statistical summaries, the arrival delay is much more heavily skewed to the left than the flight times are. The flight times while also being left skewed are much closer to a normal distribution than arrival delay. The final plot to be analyzed to conclude this data processing is the box plot which will most likely see a much heavier skew for delay than for actual flight time.
+\newpage
 ```{r, echo=FALSE}
 par(mfrow = c(1, 2))
 boxplot(filtered_air_travel$CRSElapsedTime, main = "Box Plot of Elapsed Time", ylab = "Elapsed Time")
 boxplot(filtered_air_travel$ArrDelay, main = "Box Plot of Delay", ylab = "Arrival Delay")
 ```
-
-Observing both the histogram and box plots produced from the columns, it is clear that the ArrDelay column is much more heavily skewed than the CRElapsedTime column, which means that the delay columns are relatively small and are likely to be removed later.
+As expected, the box plot for arrival delay is so much more skewed than the flight time that the box is practically a line. Observing both the histogram and box plots produced from the columns, it is clear that the ArrDelay column is much more heavily skewed than the CRElapsedTime column, which means that the delay columns are relatively small and are likely to be removed later.
 
 \newpage
 \underline{Methodology:}
@@ -175,7 +176,7 @@ autoplot(
   theme_minimal(base_size = 14)
 ```
 
-[Results:]{.underline} After applying PCA on the merged data set, the result that the first two principle components explains above 90% of the total variance and these are then used in the bi-plot (shown above) to get the scores of each data point and weights of each features. According to the bi-plot, mean_flight_time and real_distance have very similar and larger weights than the weight for mean_delay. This suggests two main things: 
+[Results for PCA:]{.underline} After applying PCA on the merged data set, the result that the first two principle components explains above 90% of the total variance and these are then used in the bi-plot (shown above) to get the scores of each data point and weights of each features. According to the bi-plot, mean_flight_time and real_distance have very similar and larger weights than the weight for mean_delay. This suggests two main things: 
 1.    mean_flight_time is highly correlated with real_distances due to the similar weights
 2.    mean_delay does not provide as much information and has little to no correlation with the real_distance
 
