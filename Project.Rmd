@@ -2,14 +2,17 @@
 title: "Project"
 author: "Andres Li, Akram Klai"
 date: "2026-11-23"
-output: html_document
+output: pdf_document
+fontsize: 12pt
+linestretch: 1.5
+geometry: margin=1in
 ---
 
 Research Question: How strongly are flight-time based similarities associated with geographic characteristics?
 
 [Introduction:]{.underline} The primary goal of this study is to determine how strongly correlated differences in flight time are to geographical locations. In this case it is using the airports in the United States in an attempt to map out the country using flight times then comparing how close the approximation is to the actual map of the United States. The reason this question is chosen is because such a use of statistical methods to map out geography was very interesting to us.
 
-```{r setup, include=FALSE}
+```{r setup, include=FALSE, echo=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
 library(tidyr)
@@ -27,28 +30,37 @@ air_travel <- read.csv("air_travel.csv")
 airports <- read.csv("airports.csv")
 ```
 
-[Data Description:]{.underline} The data primarily used involves the content within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for our research question. In order to make use of the dataset, it is required to handle the NA values in the ArrDelay columns as any operations with the NA values will be invalid. Since it has been viewed that there are around 10,000 NA values in the ArrDelay columns, too much information will be lost if these data points are removed. Therefore, since all of the NA columns are due to cancelled flights, it has been deemed that the best course of action is to replace the NA values with 0 to treat these cancelled flights as flights that went perfectly without any delays.
-
-```{r}
+```{r, echo=FALSE}
 # --------------- Data Summary & Cleaning (Before modifying columns)  ---------------
 
 top_50_airports <- airports %>% filter(is_top50_origin == 1) %>% select(iata_code, latitude_deg, longitude_deg)
 
 top_50_list <- as.list(top_50_airports$iata_code)
 
-sum(is.na(air_travel$ArrDelay))
-
 filtered_air_travel <- air_travel
 filtered_air_travel <- filtered_air_travel %>% select(Origin, Dest, CRSElapsedTime, ArrDelay) %>% filter((Origin %in% top_50_list) & !is.na(ArrDelay))
 
-total_flight <- fixed_air_travel$CRSElapsedTime + fixed_air_travel$ArrDelay
-summary(total_flight)
-hist(total_flight)
-ggplot(fixed_air_travel, aes(y = total_flight)) +
-  geom_boxplot(fill = "skyblue") +
-  labs(title = "My Boxplot", y = "Values") +
-  theme_minimal()
 ```
+
+[Data Description:]{.underline} The data is found within the "air_travel.csv" file. For the purpose of this particular research question, the features that will be focused on are the Origin, Dest, CRSElapsed and the ArrDelay columns while the others can be safely ignored as they do not provide any meaningful information for the research question. Since this data includes all the airports, less visited airports will be less reliable. Hence, only the top 50 airports will be considered for analysis as they are likely to contain the most important and relevant information. In order to make use of the dataset, it is required to handle the missing values in the ArrDelay columns as any operations with the missing values will be invalid. Since all the missing values in the delay column are due to cancelled flights, it is most reasonable to remove the data of these flights as they do not accurately represent the flight time between the two airports.
+
+```{r, echo=FALSE}
+
+summary(filtered_air_travel$CRSElapsedTime)
+summary(filtered_air_travel$ArrDelay)
+
+par(mfrow = c(1, 2))
+hist(filtered_air_travel$CRSElapsedTime, main = "Histogram of Elapsed Time", xlab = "Elapsed Time")
+hist(filtered_air_travel$ArrDelay, main = "Histogram of Delay", xlab = "Arrival Delay")
+
+par(mfrow = c(1, 2))
+boxplot(filtered_air_travel$CRSElapsedTime, main = "Box Plot of Elapsed Time", ylab = "Elapsed Time")
+boxplot(filtered_air_travel$ArrDelay, main = "Box Plot of Delay", ylab = "Arrival Delay")
+```
+
+Observing both the histogram and box plots produced from the columns, it is clear that the ArrDelay column is much more heavily skewed than the CRElapsedTime column, which means that the delay columns are relatively small and are likely to be removed later.
+
+\\
 
 [Methodology:]{.underline} There are two underlying parts to this project:
 
@@ -60,7 +72,7 @@ The only flight-time features are CRSElapsedTime and ArrDelay. For the first par
 
 Before beginning this procedure, it is important to consider what kind of distance is being compared to the flight-time features. The "airports.csv" dataset contains the locations of each airport in terms of latitude and longitude coordinates. Because of the curvature of the Earth, distances in terms of latitude and longitude vary differently depending on the latitude of the locations and therefore not a non-Euclidean distance. This makes interpretation difficult and less reliable since our methods rely on using Euclidean real distances. To resolve this, we projection the coordinates using the "sf" library onto a flat space centered around the mean of all points, which is then converted into kilometers. Because it is a projection, certain distances may be skewed, especially larger distances, but the airports are close enough to each other such that this distortion is negligible for the purpose of this project.
 
-```{r}
+```{r, echo=FALSE}
 # --------------- Coordinate Transformation via Projection ---------------
 
 # Calculate geographic centre
@@ -93,7 +105,7 @@ colnames(actual_coords) <- c("V1", "V2")
 Actual_Dist <- as.data.frame(as.matrix(dist(actual_coords)))
 ```
 
-```{r}
+```{r, echo=FALSE}
 # --------------- Apply PCA on Combined Data ---------------
 
 merged_filter_approx <- filtered_air_travel %>%
@@ -121,7 +133,7 @@ merged_data <- merged_data[3:5] %>% rename(real_dist = `pair_dist[, 3]`)
 
 PCA_result <- prcomp(merged_data, center = TRUE, scale = TRUE)
 
-PCA_result$rotation
+# PCA_result$rotation
 
 data.frame(
   PC = colnames(PCA_result$rotation),
@@ -138,20 +150,26 @@ autoplot(
   loadings.label.repel = TRUE
 ) +
   labs(
-    title = "prcomp() biplot with autoplot()",
-    subtitle = "Points are airports; arrows show variable directions"
+    title = "Bi-plot given first two PCs",
+    subtitle = "Each point represents airports, the arrows represent our"
   ) +
   theme_minimal(base_size = 14)
 ```
 
-```{r}
+[Results:]{.underline} After applying PCA on the merged data set, the result that the first two principle components explains above 90% of the total variance and these are then used in the bi-plot (shown above) to get the scores of each data point and weights of each features. According to the bi-plot, mean_flight_time and real_distance have very similar and larger weights than the weight for mean_delay. This suggests two main things: 
+1.    mean_flight_time is highly correlated with real_distances due to the similar weights
+2.    mean_delay does not provide as much information and has little to no correlation with the real_distance
+
+Therefore, for the rest of the analysis, only the mean_flight_time (CRSElapsedTime) will be considered while mean_delay can be reasonably ignored.
+
+```{r, echo=FALSE}
 # --------------- Modifying columns ---------------
 
 X <- filtered_air_travel %>% mutate(TotalTime = CRSElapsedTime) %>% select(Origin, Dest, TotalTime) %>% distinct(Origin, Dest, TotalTime)
 
 ```
 
-```{r}
+```{r, echo=FALSE}
 # --------------- Create and Clean Dissimilarity matrix ---------------
 wide_X <- X %>%
    pivot_wider(
@@ -187,12 +205,14 @@ D_temp[is.na(D_temp)] <- 0
 NA_col_idxs <- which(is.na(D), arr.ind = TRUE)[, 2]
 D[is.na(D)] <- colMeans(D_temp)[NA_col_idxs]
 
+D[lower.tri(D)] <- t(D)[lower.tri(D)]
+
 # Round off values and sort columns and rows alphabetically
 D <- round(D)
 D <- D[sort(rownames(D)), sort(rownames(D))]
 ```
 
-```{r}
+```{r, echo=FALSE}
 # --------------- Visualize Dissimilarity matrix ---------------
 
 dist_df <- as.data.frame(as.table(D))
@@ -214,7 +234,10 @@ p_heatmap <- ggplot(dist_df, aes(origin, dest, fill = flight_time)) +
 p_heatmap
 ```
 
-```{r}
+[Results for Dissimilarity Matrix:]{.underline} The dissimilarity matrix is made by mapping each pair of airports to their flight time (CRSElapsedTime). However, even after filtering and cleaning our data set, there still was some missing information for flight time that needed to dealt with before proceeding with MDS. Specifically not all pairs of airports (among the top 50) are recorded in the data set. Our way of resolving this was to identify which airports contribute to the most missing values and remove them from our dissimilarity matrix. Any remaining missing values would be replaced by their respective column mean (mean of all other flight time associated with that airport). The heatmap above represents the same matrix and verifies that even after modification it remains symmetric. 
+
+
+```{r, echo=FALSE}
 # --------------- Verifying Eigenvalue Spectrum of Gram matrix ---------------
 n <- nrow(D)
 one <- rep(1, n)
@@ -240,7 +263,11 @@ p_eigen
 
 ```
 
-```{r}
+
+[Results from Eigen Analysis:]{.underline} For classical MDS, the inner product matrix made from the dissimilarity matrix (also known as the Gram matrix) needs to have positive eigenvalues. This plot assess the eigenvalues of the Gram matrix to determine if classical MDS is a valid approach for our analysis. Based on the plot, there are a lot of negative eigenvalues that differ from zero too much to be considered precision error. Therefore, classical MDS will not be appropriate and metric MDS will be used instead. This will involve using an optimizing algorithm to minimize "stress" which measures how much the distances from the points generated in MDS distort the distances defined by the dissimilarity matrix.
+
+
+```{r, echo=FALSE}
 # --------------- MDS Optimization ---------------
 
 # Using our distance matrix, we run MDS to get our approximated coordinates for reconstructing the map
@@ -252,7 +279,7 @@ actual_coords <- actual_coords[rownames(D),]
 
 D_real <- dist(actual_coords, method = "euclidean")
 
-# Since classical MDS does NOT work with our dissimilarity matrix, we use metric MDS, specifically using an optimizing algorithm to minimize "stress" (difference b/w the distances of MDS points and the real distances)
+# 
 
 stress_func <- function(par, d_target, n, k) {
   coords <- matrix(par, nrow = n, ncol = k)
@@ -270,16 +297,15 @@ res <- optim(
   method = "BFGS"
 )
 
-res$par
-
 mds_metric_coords <- matrix(res$par, nrow = nrow(actual_coords), ncol = r)
 rownames(mds_metric_coords) <- labels(D_real)
 final_stress <- res$value
 
 print(paste("Minimized Stress:", round(final_stress, 4)))
 ```
+After applying metric MDS, the alogrithm returned a minimized stress of 0.2825. This means that our points should be as close to representing the dissimilarity matrix and that further analysis can focus on how well the shape of the mapping of the points fits the expected result from the real coordinates. Since MDS is not unique under scaling, reflecting and rotating, direct comparison to the true mapping of points will not be reliable and require some alignment first. The library "vegan" fixes the alignment issue by scaling and realigning the points with the real data. This allows direct comparison between the MDS results and the actual points.
 
-```{r}
+```{r, echo=FALSE}
 # --------------- MDS Results & Comparison ---------------
 
 # Because MDS is not unique under scaling, reflecting, and rotating, we want to transform our points to match a similar scale and orientation as the real coordinates. This allows us to directly compare our MDS result with actual points based on shape.
@@ -325,8 +351,9 @@ legend(
     pch = c(16, 17)
   )
 ```
+The displayed mapping gives the result of the metric MDS in red and the actual displayed coordinates in blue. While the general shape is somewhat similar to the United states as mapped by the actual coordinates, visually it is still very inaccurate. To confirm initial observations, a comparison between the approximated airport locations and actual airport locations will be performed. 
 
-```{r}
+```{r, echo=FALSE}
 # --------------- MDS Errors Summary ---------------
 
 # Calculate coordinate errors after alignment
@@ -339,7 +366,9 @@ c("Mean Error MMDS" = mean(errors_met))
 c("Max Error MMDS" = max(errors_met))
 ```
 
-```{r}
+The values above represent the total, mean, and maximum errors between approximated points and actual points from the previous result. The large magnitudes of these errors suggest that the observations that the airport locations approximated from flight times via metric MDS are weakly associated with the geographical characteristics of the United States. 
+
+```{r, echo=FALSE}
 # --------------- Fitted distance v.s Euclidean distance  ---------------
 metric_distance <- as.matrix(D_real)
 
@@ -358,3 +387,6 @@ ggplot(airport_pairs, aes(V1, V2)) +
   labs(x = "Input distance / RMS input distance (Euclidean)",
        y = "Fitted distance (based on flight time)")
 ```
+
+Lastly, the actual distances (denoted as fitted) and real distances (denoted as original) are plotted together to visually interpret the overall correlation between them, supplementary to the result from MDS. There is a clear lack of correlation between the two variables and thus we can conclude our analysis.
+
